@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the window around the Compose screens; everything inside them is styled in Look.kt. Dark colours are in values-night. -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <color name="blue">#0B4FA8</color>
+    <color name="page">#F1F3F8</color>
+    <color name="bar">#FFFFFF</color>
+    <bool name="light">true</bool>
+    <style name="Theme.LiveTV" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/page</item>
+        <item name="android:statusBarColor">@color/page</item>
+        <item name="android:windowLightStatusBar">@bool/light</item>
+        <item name="android:navigationBarColor">@color/bar</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">@bool/light</item>
+        <item name="android:forceDarkAllowed" tools:targetApi="29">false</item>
+    </style>
+    <style name="Theme.LiveTV.Player" parent="android:Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="27">shortEdges</item>
+    </style>
+</resources>
