@@ -1,6 +1,6 @@
 # Live TV
 
-A simple Android TV app made for parents and grandparents. Open it, tap a channel or say its name, and it plays. No login, no ads.
+A simple Android TV app made for parents and grandparents. Open it, tap a channel or say its name, and it plays. The same app runs on phones and, with the remote, on Android TV. No login, no ads.
 
 **बड़ों के लिए बना आसान लाइव टीवी ऐप।** चैनल दबाइए या बोलिए "आज तक चलाओ", और चैनल चल जाएगा।
 
@@ -12,7 +12,7 @@ A simple Android TV app made for parents and grandparents. Open it, tap a channe
 
 ## Download
 
-Get the latest APK from [Releases](../../releases/latest) and open it on the phone. Android will ask once to allow installing from this source. Works on Android 7 and newer.
+Get the latest APK from [Releases](../../releases/latest) and open it on the phone or television. Android will ask once to allow installing from this source. Works on Android 7 and newer.
 
 ## What it does
 
@@ -21,9 +21,11 @@ Get the latest APK from [Releases](../../releases/latest) and open it on the pho
 - **Voice search** in Hindi and English: "Play Aaj Tak", "भजन चलाओ", "न्यूज़ दिखाओ".
 - **Made for older eyes and hands**: large letters and buttons, strong contrast, light and dark.
 - **App language**: English, हिंदी, मैथिली.
-- **Settings**: letter size, auto play, data saver, picture size, and a timer that stops the TV when nobody touches the screen.
+- **Settings**: letter size, auto play, data saver, picture size, and a timer that stops the TV when nobody touches the screen or the remote.
 - **Up to date by itself**: the channel lists are refreshed when the app is opened. Nothing runs in the background.
-- What you watch stays on your phone. It is only used to choose the pictures on the home screen.
+- **New versions of the app**: when there is one, a small notice shows for three seconds, and a red dot stays at Settings until it is installed. The Update button there downloads the new version from the Releases here and Android installs it over the old one; settings stay. (From version 3.5 on.)
+- What you watch stays on your phone. It is only used to choose the pictures on the home screen, and it is not part of Google's backup.
+- When you speak, the phone's own speech service (usually Google's) turns your voice into text. The app does not record or keep it.
 
 ## Build it yourself
 
@@ -34,6 +36,8 @@ You need JDK 17 and the Android SDK (platform 35).
 ```
 
 The APK is written to `app/build/outputs/apk/release/`. It is signed with your own debug key, so it cannot be installed over the one from Releases.
+
+To publish an update, raise `versionCode` and `versionName`, build with the same signing key and make a release tagged `v3.6` that carries the file `LiveTV-3.6.apk` (with your number). The app looks for exactly these names at this address, so the repository has to keep its name.
 
 Written in Kotlin with Jetpack Compose and Media3 (ExoPlayer).
 

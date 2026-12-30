@@ -28,18 +28,21 @@ object Health {
 
     /** Asks each channel for the first few bytes of its playlist; no video is downloaded. */
     suspend fun check(channels: List<Channel>) = coroutineScope {
-        val old = System.currentTimeMillis() - RECHECK
         val gate = Semaphore(12)
-        channels.filter { it.url.startsWith("http") && Math.abs(checked[it.url] ?: 0) < old && (tried[it.url] ?: 0) < old }
-            .map { c -> launch(Dispatchers.IO) { gate.withPermit { if (Repo.online()) { tried[c.url] = System.currentTimeMillis(); probe(c)?.let { mark(c, it) } } } } }.joinAll()
+        channels.filter { it.url.startsWith("http") && due(it) }.map { c -> launch(Dispatchers.IO) { gate.withPermit { ask(c) } } }.joinAll()
         save()
     }
 
     private val rows = Semaphore(6)
 
-    /** For a channel someone is looking at in a list and that was not checked yet, such as those in the long world list. */
+    /** Whether the last result is too old to go by, or there is none. */
+    fun due(c: Channel, now: Long = System.currentTimeMillis()) = maxOf(Math.abs(checked[c.url] ?: 0), tried[c.url] ?: 0) < now - RECHECK
+
+    private fun ask(c: Channel) { if (due(c) && Repo.online()) { tried[c.url] = System.currentTimeMillis(); probe(c)?.let { mark(c, it) } } }
+
+    /** For a channel someone is looking at in a list; the long world list is checked only this way. */
     suspend fun look(c: Channel): Boolean? = withContext(Dispatchers.IO) {
-        rows.withPermit { if (works(c) == null && Repo.online() && (tried[c.url] ?: 0) < System.currentTimeMillis() - RECHECK) { tried[c.url] = System.currentTimeMillis(); probe(c)?.let { mark(c, it) } } }
+        rows.withPermit { ask(c) }
         works(c)
     }
 

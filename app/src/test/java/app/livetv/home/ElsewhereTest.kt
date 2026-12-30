@@ -12,13 +12,13 @@ class ElsewhereTest {
     @Test fun everyChannelIsInOnePlaceOnly() {
         val lists = listOf(hindi) + elsewhere.values
         assertEquals(lists.sumOf { it.size }, lists.flatten().map { it.url }.distinct().size)
-        for ((place, channels) in elsewhere) { println("$place: ${channels.size}"); assertTrue(channels.isNotEmpty()); assertTrue(channels.all { it.place == place }) }
+        for ((place, channels) in elsewhere) { println("$place: ${channels.size}"); assertTrue(channels.isNotEmpty()); assertTrue(channels.all { it.place == place && it.url.startsWith("http") }) }
         assertEquals(read("gujarati").size, elsewhere.getValue(GUJARATI).size); assertEquals(read("maithili").size, elsewhere.getValue(MAITHILI).size)
         assertTrue(elsewhere.getValue(WORLD).size > 10_000)
     }
 
     @Test fun hindiCategoriesHaveOnlyHindiChannelsAndNoOther() {
-        val names = Categories.of(hindi).map { it.name }
+        val names = Categories.of(hindi)
         assertFalse("Other" in names); assertTrue(Categories.ELSEWHERE.none { it in names })
         assertTrue(hindi.all { it.place == null && it.categories.isNotEmpty() })
     }
@@ -41,5 +41,11 @@ class ElsewhereTest {
         fun top(q: String) = Search.everywhere(best, elsewhere, q, spoken = false) { false }
         assertNull(top("zee").first().place); assertNull(top("star plus").first().place)
         assertEquals(GUJARATI, top("sandesh").first().place); assertEquals(WORLD, top("al jazeera").first().place)
+    }
+
+    @Test fun aHindiChannelComesBeforeASlightlyBetterMatchFromAbroad() {
+        fun c(name: String, place: String?) = Channel("$name.x", name, "https://$name", null, emptyList(), listOf("News"), null, null, place)
+        val found = Search.everywhere(listOf(c("Aastha Bhajan", null)), mapOf(WORLD to listOf(c("Aastha", WORLD))), "aastha", spoken = false) { false }
+        assertEquals(listOf("Aastha Bhajan", "Aastha"), found.map { it.name })
     }
 }

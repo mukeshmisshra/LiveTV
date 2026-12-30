@@ -10,13 +10,15 @@ import android.speech.SpeechRecognizer
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -24,7 +26,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -36,10 +40,11 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-class MainActivity : ComponentActivity() {
+open class MainActivity : ComponentActivity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        setContent { LiveTvTheme { LiveTv(homeTaps) } }
+        if (TV && this !is TvActivity) { startActivity(Intent(this, TvActivity::class.java)); finish(); return }
+        show(opened = state == null) { LiveTvTheme { LiveTv(homeTaps) } }
     }
 
     private var homeTaps by mutableIntStateOf(0)
@@ -53,10 +58,10 @@ class MainActivity : ComponentActivity() {
 
         /** Closes the player and shows the home screen, whichever list or search it was opened from. */
         fun home(context: Context) = context.startActivity(
-            Intent(context, MainActivity::class.java).putExtra(HOME, true).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            Intent(context, if (TV) TvActivity::class.java else MainActivity::class.java).putExtra(HOME, true).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
     }
 
-    override fun onStart() { super.onStart(); Repo.scope.launch { Repo.refresh() } }
+    override fun onStart() { super.onStart(); followLauncher(applicationContext); Repo.scope.launch { Repo.refresh() }; Updates.check(applicationContext) }
 }
 
 /** What a channel list shows. Saved as text so Android can restore the screen. */
@@ -86,7 +91,8 @@ fun LiveTv(homeTaps: Int) {
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed -> if (allowed) ear.start() else fallBack.value() }
     fun listen() = when {
         ear.busy -> ear.stop() // tapped again
-        !SpeechRecognizer.isRecognitionAvailable(context) -> fallBack.value()
+        // A television has its microphone in the remote, if at all; Google's box knows how to use it and needs no permission.
+        TV || !SpeechRecognizer.isRecognitionAvailable(context) -> fallBack.value()
         context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> ear.start()
         else -> permission.launch(Manifest.permission.RECORD_AUDIO)
     }
@@ -97,33 +103,49 @@ fun LiveTv(homeTaps: Int) {
 
     BackHandler(enabled = list != null || voice || ear.busy) { if (ear.busy) ear.stop() else if (list != null) go(null) else voice = false }
 
-    Column(Modifier.fillMaxSize().background(Ink.page)) {
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            val open = list
-            when {
-                open == SETTINGS -> SettingsScreen(back = { go(null) })
-                open != null -> ListScreen(open, choose = { go(it) }, back = { go(null) }, ear, listen = ::listen)
-                voice -> VoiceScreen(missed, ear, listen = ::listen, choose = { ear.stop(); play(listOf(it)) }, type = { go(TYPING) })
-                else -> HomeScreen(open = { go(it) }, ear, listen = ::listen)
+    // A dark screen would stop the download of an update.
+    val awake = if (Updates.step == Updates.Step.LOADING) Modifier.keepScreenOn() else Modifier
+    val screen: @Composable () -> Unit = {
+        val open = list
+        when {
+            open == SETTINGS -> SettingsScreen(back = { go(null) })
+            open != null -> ListScreen(open, choose = { go(it) }, back = { go(null) }, ear, listen = ::listen)
+            voice -> VoiceScreen(missed, ear, listen = ::listen, choose = { ear.stop(); play(listOf(it)) }, type = { go(TYPING) })
+            else -> HomeScreen(open = { go(it) }, ear, listen = ::listen)
+        }
+    }
+    val home = say("Home", "होम", "होम"); val speak = say("Voice Search", "बोलकर खोजें", "बाजि कऽ खोजू")
+    Box {
+        if (TV) Row(awake.fillMaxSize().background(Ink.page)) {
+            // Always in sight on the left, where the remote gets from anywhere.
+            Column(Modifier.fillMaxHeight().width(180.dp).background(Ink.bar).padding(start = 36.dp, end = 12.dp).selectableGroup(), Arrangement.spacedBy(16.dp, Alignment.CenterVertically)) {
+                BottomButton(home, painterResource(R.drawable.ic_home), chosen = !voice && list == null, Modifier.fillMaxWidth()) { voice = false; go(null) }
+                BottomButton(say("Search", "खोजें", "खोजू"), rememberVectorPainter(Icons.Filled.Search), chosen = list == TYPING, Modifier.fillMaxWidth()) { go(TYPING) }
+                BottomButton(speak, painterResource(R.drawable.ic_mic), chosen = voice && list == null, Modifier.fillMaxWidth()) { voice = true; list = null; listen() }
+                BottomButton(say("Settings", "सेटिंग", "सेटिंग"), rememberVectorPainter(Icons.Filled.Settings), chosen = list == SETTINGS, Modifier.fillMaxWidth(), dot = Updates.waiting) { go(SETTINGS) }
+            }
+            Box(Modifier.weight(1f).fillMaxHeight()) { screen() }
+        } else Column(awake.fillMaxSize().background(Ink.page)) {
+            Box(Modifier.weight(1f).fillMaxWidth()) { screen() }
+            // The only two places in the app. The microphone starts listening straight away.
+            Row(Modifier.fillMaxWidth().background(Ink.bar).padding(horizontal = 8.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BottomButton(home, painterResource(R.drawable.ic_home), chosen = !voice, Modifier.weight(1f)) { voice = false; go(null) }
+                BottomButton(speak, painterResource(R.drawable.ic_mic), chosen = voice, Modifier.weight(1f)) { voice = true; list = null; listen() }
             }
         }
-        // The only two places in the app. The microphone starts listening straight away.
-        Row(Modifier.fillMaxWidth().background(Ink.bar).padding(horizontal = 8.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BottomButton(say("Home", "होम", "होम"), R.drawable.ic_home, chosen = !voice, Modifier.weight(1f)) { voice = false; go(null) }
-            BottomButton(say("Voice Search", "बोलकर खोजें", "बाजि कऽ खोजू"), R.drawable.ic_mic, chosen = voice, Modifier.weight(1f)) { voice = true; list = null; listen() }
-        }
+        if (list != SETTINGS) UpdateNotice(Modifier.align(Alignment.TopCenter).padding(horizontal = 12.dp, vertical = TOP)) { go(SETTINGS) }
     }
 }
 
 @Composable
-private fun BottomButton(label: String, icon: Int, chosen: Boolean, modifier: Modifier, tap: () -> Unit) {
+private fun BottomButton(label: String, icon: Painter, chosen: Boolean, modifier: Modifier, dot: Boolean = false, tap: () -> Unit) {
     val ink = if (chosen) Ink.chosen else Ink.soft
     Column(
-        modifier.clip(RoundedCornerShape(18.dp))
+        modifier.ring(18.dp).clip(RoundedCornerShape(18.dp))
             .selectable(chosen, role = Role.Tab, onClick = tap).heightIn(min = 80.dp).padding(vertical = 8.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        Icon(painterResource(icon), null, Modifier.size(40.dp), tint = ink)
+        Icon(icon, if (dot) say("New version", "नया वर्ज़न", "नव वर्ज़न") else null, Modifier.size(40.dp).dot(dot), tint = ink)
         Text(label, color = ink, fontSize = 19.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
     }
 }

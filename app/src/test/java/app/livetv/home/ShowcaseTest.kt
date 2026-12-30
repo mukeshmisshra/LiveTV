@@ -61,4 +61,17 @@ class ShowcaseTest {
         assertEquals(m, Habits.faded(m, 0)); assertEquals(7.3, Habits.faded(m, 10).getValue("a"), 0.1)
         assertTrue(Habits.faded(m, 365).isEmpty())
     }
+
+    @Test fun askingForNewsStartsWithAWellKnownChannelThatWorks() {
+        val news = best.filter { "News" in it.categories }
+        assertEquals("AajTak.in", news[Showcase.start(news, "News") { 0 }].key)
+        assertEquals("ABPNews.in", news[Showcase.start(news, "News") { if (it.key == "AajTak.in") 2 else 0 }].key)
+        val famous = Showcase.SLIDES.first { it.first == "News" }.second
+        assertEquals("all of them off air: the first in the list", 0, Showcase.start(news, "News") { if (it.key in famous) 2 else 0 })
+    }
+
+    @Test fun aLinkThePlayerCannotOpenIsNoSlide() {
+        val odd = best.map { if (it.key == "AajTak.in") it.copy(url = "rtmp://aajtak") else it }
+        assertTrue(Showcase.slides(odd, emptySet(), emptyMap()) { 0 }.none { it.channel.key == "AajTak.in" })
+    }
 }

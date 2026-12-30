@@ -12,6 +12,10 @@
         <item name="android:navigationBarColor">@color/bar</item>
         <item name="android:windowLightNavigationBar" tools:targetApi="27">@bool/light</item>
         <item name="android:forceDarkAllowed" tools:targetApi="29">false</item>
+        <!-- The icon while the app opens; what Android does not do by itself is in Opening.kt. -->
+        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/opening</item>
+        <item name="android:windowSplashScreenAnimationDuration" tools:targetApi="31">1000</item> <!-- Android 12 stands still without it -->
+        <item name="android:windowSplashScreenBehavior" tools:targetApi="33">icon_preferred</item>
     </style>
     <style name="Theme.LiveTV.Player" parent="android:Theme.Material.NoActionBar.Fullscreen">
         <item name="android:windowBackground">@android:color/black</item>

@@ -3,6 +3,7 @@ package app.livetv.home
 import android.app.Application
 import android.app.job.JobScheduler
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.*
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -20,6 +21,7 @@ import java.net.URL
 class App : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
+        TV = packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
         Store.init(this); Health.init(this); Repo.start(this)
     }
     override fun newImageLoader() = ImageLoader.Builder(this).respectCacheHeaders(false).build()
@@ -58,21 +60,30 @@ object Repo {
         scope.launch { lock.withLock { load() } }
         // Everything that uses the internet happens only while the app is on the screen.
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
-            override fun onStart(owner: LifecycleOwner) { open = true; network.registerDefaultNetworkCallback(online) }
+            override fun onStart(owner: LifecycleOwner) { open = true; Updates.news = Updates.waiting; network.registerDefaultNetworkCallback(online) }
             override fun onStop(owner: LifecycleOwner) { open = false; network.unregisterNetworkCallback(online); checking?.cancel(); Health.save() }
         })
     }
 
-    @Volatile private var open = false
+    /** Whether the app is on the screen. */
+    @Volatile var open = false
+        private set
     private var complete = true
     private var checking: Job? = null
 
     /** Reconnects by itself as soon as the internet is back. */
     private val online = object : ConnectivityManager.NetworkCallback() {
+        private var working = false
         override fun onAvailable(n: Network) { scope.launch { refresh() } }
+        override fun onCapabilitiesChanged(n: Network, now: NetworkCapabilities) {
+            val before = working
+            working = now.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            if (working && !before) scope.launch { refresh() } // the Wi-Fi was there all along, now its internet is too
+        }
     }
 
-    fun online() = network.activeNetwork != null
+    /** Whether the internet really answers. With only a Wi-Fi that has none, every channel would look dead. */
+    fun online() = network.getNetworkCapabilities(network.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
     fun byKey(keys: List<String>): List<Channel> {
         val map = HashMap<String, Channel>()
         for (list in listOf(channels.value) + elsewhere.value.values) Catalog.best(list, Health::rank).forEach { map.getOrPut(it.key) { it } }

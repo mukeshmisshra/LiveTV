@@ -95,4 +95,8 @@ class VoiceTest {
             assertNull("$said -> ${w?.let { it.queue[it.index].name }}", w?.let { it.queue[it.index].place })
         }
     }
+
+    @Test fun aNameThatContainsTheWordWorldIsStillAName() {
+        assertTrue(playing("NHK World चलाओ").orEmpty().startsWith("NHK World"))
+    }
 }

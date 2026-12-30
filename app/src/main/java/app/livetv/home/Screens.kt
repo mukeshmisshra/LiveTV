@@ -10,10 +10,11 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -30,11 +31,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -79,33 +82,34 @@ private val EXAMPLES = listOf(Triple("Play Aaj Tak", "आज तक चलाओ
 @Composable
 fun VoiceScreen(missed: String?, ear: Ear, listen: () -> Unit, choose: (String) -> Unit, type: () -> Unit) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(if (TV) PaddingValues(LEFT, TOP, RIGHT, TOP) else PaddingValues(18.dp)),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         val said = ear.says
+        val size = if (TV) 130.dp else 190.dp // so that everything fits on a television
         Words(if (said != null) said else if (missed != null) say("\"$missed\" not found", "\"$missed\" नहीं मिला", "\"$missed\" नहि भेटल") else say("Say a channel name", "चैनल का नाम बोलें", "चैनलक नाम बाजू"), 29.sp,
             if (ear.live) Ink.chosen else if (missed != null && said == null) Ink.red else Ink.text, align = TextAlign.Center, modifier = Modifier.padding(top = 10.dp))
-        Surface(onClick = listen, shape = CircleShape, color = Ink.accent, modifier = Modifier.rings(ear, 95.dp, 22.dp).size(190.dp)) {
+        Surface(onClick = listen, shape = CircleShape, color = Ink.accent, modifier = Modifier.startHere(remember { Start() }).ring(size / 2).rings(ear, size / 2, 22.dp).size(size)) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.ic_mic), say("Tap to speak", "बोलने के लिए दबाएँ", "बजबाक लेल दबाउ"), Modifier.size(108.dp), tint = Color.White)
+                Icon(painterResource(R.drawable.ic_mic), say("Tap to speak", "बोलने के लिए दबाएँ", "बजबाक लेल दबाउ"), Modifier.size(size * 0.57f), tint = Color.White)
             }
         }
-        Words(if (ear.live) say("Speak in Hindi or English", "हिंदी या English में बोलें", "हिंदी वा English मे बाजू") else if (missed != null) say("Tap the red button and try again", "लाल बटन दबाकर फिर बोलें", "लाल बटन दबा कऽ फेर बाजू") else say("Tap the red button and speak in Hindi or English", "लाल बटन दबाकर हिंदी या English में बोलें", "लाल बटन दबा कऽ हिंदी वा English मे बाजू"), 21.sp, Ink.soft, align = TextAlign.Center)
-        Words(say("Or tap one of these", "या इनमें से कोई दबाएँ", "वा एहिमे सँ कोनो दबाउ"), 19.sp, Ink.soft, bold = false, modifier = Modifier.padding(top = 6.dp))
+        Words(if (ear.live) say("Speak in Hindi or English", "हिंदी या English में बोलें", "हिंदी वा English मे बाजू") else if (TV) say("Press OK and speak in Hindi or English", "OK दबाकर हिंदी या English में बोलें", "OK दबा कऽ हिंदी वा English मे बाजू") else if (missed != null) say("Tap the red button and try again", "लाल बटन दबाकर फिर बोलें", "लाल बटन दबा कऽ फेर बाजू") else say("Tap the red button and speak in Hindi or English", "लाल बटन दबाकर हिंदी या English में बोलें", "लाल बटन दबा कऽ हिंदी वा English मे बाजू"), 21.sp, Ink.soft, align = TextAlign.Center)
+        Words(say("Or choose one of these", "या इनमें से कोई चुनें", "वा एहिमे सँ कोनो चुनू"), 19.sp, Ink.soft, bold = false, modifier = Modifier.padding(top = 6.dp))
         for ((english, hindi, maithili) in EXAMPLES) say(english, hindi, maithili).let { BigButton("“$it”", Ink.card, Ink.text) { choose(it) } }
-        BigButton(say("Type to search", "लिखकर खोजें", "लिखि कऽ खोजू"), Ink.page, Ink.text, BorderStroke(2.dp, Ink.soft), type)
+        if (!TV) BigButton(say("Type to search", "लिखकर खोजें", "लिखि कऽ खोजू"), Ink.page, Ink.text, BorderStroke(2.dp, Ink.soft), tap = type)
     }
 }
 
 @Composable
-private fun BigButton(label: String, color: Color, ink: Color, border: BorderStroke? = null, tap: () -> Unit) =
-    Surface(onClick = tap, shape = RoundedCornerShape(18.dp), color = color, border = border, modifier = Modifier.fillMaxWidth()) {
+fun BigButton(label: String, color: Color, ink: Color = Color.White, border: BorderStroke? = null, enabled: Boolean = true, modifier: Modifier = Modifier, tap: () -> Unit) =
+    Surface(onClick = tap, enabled = enabled, shape = RoundedCornerShape(18.dp), color = color, border = border, modifier = modifier.ring(18.dp).fillMaxWidth()) {
         Box(Modifier.heightIn(min = 68.dp).padding(horizontal = 16.dp, vertical = 10.dp), contentAlignment = Alignment.Center) { Words(label, 23.sp, ink, align = TextAlign.Center) }
     }
 
 /** Inside the search boxes: speak instead of typing. In the colour of the one at the bottom; red and beating only while it really listens. */
 @Composable
-fun Microphone(ear: Ear, listen: () -> Unit) = Box(Modifier.size(60.dp).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button, onClick = listen).rings(ear, 20.dp, 10.dp), Alignment.Center) {
+fun Microphone(ear: Ear, listen: () -> Unit) = Box(Modifier.ring(18.dp).size(60.dp).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button, onClick = listen).rings(ear, 20.dp, 10.dp), Alignment.Center) {
     if (ear.live) Icon(painterResource(R.drawable.ic_mic), say("The microphone is on", "माइक चालू है", "माइक चालू अछि"), Modifier.size(27.dp), tint = Color.White)
     else Icon(painterResource(R.drawable.ic_mic), say("Tap to speak", "बोलने के लिए दबाएँ", "बजबाक लेल दबाउ"), Modifier.size(34.dp), tint = Ink.soft)
 }
@@ -124,14 +128,14 @@ private fun Modifier.rings(ear: Ear, radius: Dp, room: Dp): Modifier {
 }
 
 @Composable
-fun TopBar(title: String, back: () -> Unit) = Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-    Surface(onClick = back, shape = RoundedCornerShape(18.dp), color = Ink.card) {
+fun TopBar(title: String, back: () -> Unit) = Row(Modifier.fillMaxWidth().padding(start = LEFT, top = TOP, end = RIGHT, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    if (!TV) Surface(onClick = back, shape = RoundedCornerShape(18.dp), color = Ink.card) {
         Row(Modifier.heightIn(min = 60.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.ic_back), null, Modifier.size(32.dp), tint = Ink.text)
             Words(say("Back", "पीछे", "पाछाँ"), 20.sp, modifier = Modifier.padding(start = 4.dp))
         }
     }
-    Words(title, 27.sp, modifier = Modifier.padding(start = 14.dp))
+    Words(title, 27.sp, modifier = Modifier.padding(start = if (TV) 0.dp else 14.dp))
 }
 
 /** TV guide: buttons for the kinds of channel on top, the channels below. Also shows what was found by typing. */
@@ -144,17 +148,18 @@ fun ListScreen(what: String, choose: (String) -> Unit, back: () -> Unit, ear: Ea
     val typing = what == TYPING
     val last = eachVisit { Store.recents.firstOrNull() }
     Column(Modifier.fillMaxSize()) {
-        TopBar(if (typing) say("Search", "खोजें", "खोजू") else say("TV Guide", "टीवी गाइड", "टीवी गाइड"), back)
+        if (typing || !TV) TopBar(if (typing) say("Search", "खोजें", "खोजू") else say("TV Guide", "टीवी गाइड", "टीवी गाइड"), back) else Spacer(Modifier.height(TOP))
         if (typing) {
             val focus = remember { FocusRequester() }
             val keyboard = LocalSoftwareKeyboardController.current
-            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp).focusRequester(focus), singleLine = true,
+            val remote = LocalFocusManager.current
+            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(start = LEFT, end = RIGHT).focusRequester(focus), singleLine = true,
                 textStyle = TextStyle(fontSize = 25.sp, fontWeight = FontWeight.Bold, color = Ink.text), placeholder = { Words(ear.says ?: say("Channel name", "चैनल का नाम", "चैनलक नाम"), 23.sp, Ink.soft, bold = false) },
-                trailingIcon = { Microphone(ear, listen) }, shape = RoundedCornerShape(18.dp), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, autoCorrectEnabled = false), keyboardActions = KeyboardActions { keyboard?.hide() },
+                trailingIcon = { Microphone(ear, listen) }, shape = RoundedCornerShape(18.dp), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, autoCorrectEnabled = false), keyboardActions = KeyboardActions { keyboard?.hide(); if (TV) remote.moveFocus(FocusDirection.Down) },
                 colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Ink.card, unfocusedContainerColor = Ink.card, unfocusedBorderColor = Ink.soft, focusedBorderColor = Ink.soft, cursorColor = Ink.text))
             LaunchedEffect(Unit) { if (query.isEmpty()) focus.requestFocus() }
         } else {
-            val kinds = remember(best) { listOf(ALL) + Categories.of(best).map { it.name } + Categories.ELSEWHERE }
+            val kinds = remember(best) { listOf(ALL) + Categories.of(best) + Categories.ELSEWHERE }
             Chips(kinds, what, { if (it == ALL) say("All", "सभी", "सभ") else lookOf(it).label }, choose)
             // Thousands of channels: one country at a time is easier to look through.
             if (what == WORLD) {
@@ -177,9 +182,14 @@ private fun Channels(found: List<Channel>, last: String?, typing: Boolean, query
         typing && query.isBlank() -> say("Type in English or Hindi", "English या हिंदी में लिखें", "English वा हिंदी मे लिखू")
         typing -> say("No channel with this name", "इस नाम का चैनल नहीं मिला", "एहि नामक चैनल नहि भेटल")
         else -> say("Loading channels…", "चैनल आ रहे हैं…", "चैनल आबि रहल अछि…")
-    }, 19.sp, Ink.soft, bold = false, modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp))
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        itemsIndexed(found, key = { _, c -> c.url }) { i, c -> ChannelRow(c, lastWatched = c.key == last, searching = typing) { PlayerActivity.open(context, found, i) } }
+    }, 19.sp, Ink.soft, bold = false, modifier = Modifier.padding(start = LEFT + 6.dp, top = 12.dp, end = 18.dp, bottom = 12.dp))
+    val start = remember { Start() }
+    LazyVerticalGrid(
+        GridCells.Fixed(if (TV) 2 else 1), Modifier.fillMaxSize(), contentPadding = PaddingValues(LEFT, if (TV) 20.dp else 12.dp, RIGHT, TOP),
+        verticalArrangement = Arrangement.spacedBy(if (TV) 16.dp else 10.dp), horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        // While someone types, the remote stays in the box.
+        itemsIndexed(found, key = { _, c -> c.url }) { i, c -> ChannelRow(c, lastWatched = c.key == last, searching = typing, Modifier.startHere(start.takeIf { i == 0 && !typing })) { PlayerActivity.open(context, found, i) } }
     }
 }
 
@@ -200,10 +210,10 @@ private fun countryName(code: String) = Countries.name(code, say("en", "hi", "hi
 /** A row of buttons, of which one is chosen. */
 @Composable
 private fun <T> Chips(options: List<T>, chosen: T, label: (T) -> String, choose: (T) -> Unit) =
-    LazyRow(Modifier.selectableGroup(), rememberLazyListState(options.indexOf(chosen).coerceAtLeast(0)), PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyRow(Modifier.selectableGroup(), rememberLazyListState(options.indexOf(chosen).coerceAtLeast(0)), PaddingValues(start = LEFT, end = RIGHT), horizontalArrangement = Arrangement.spacedBy(if (TV) 14.dp else 10.dp)) {
         items(options, key = { it ?: "" }) { option ->
             val on = option == chosen
-            Box(Modifier.clip(RoundedCornerShape(18.dp)).background(if (on) Ink.accent else Ink.card).selectable(on, role = Role.Tab) { choose(option) }.heightIn(min = 54.dp).padding(horizontal = 20.dp), Alignment.Center) {
+            Box(Modifier.ring(18.dp).clip(RoundedCornerShape(18.dp)).background(if (on) Ink.accent else Ink.card).selectable(on, role = Role.Tab) { choose(option) }.heightIn(min = 54.dp).padding(horizontal = 20.dp), Alignment.Center) {
                 Words(label(option), 19.sp, if (on) Color.White else Ink.text)
             }
         }
@@ -217,11 +227,11 @@ private fun about(c: Channel, searching: Boolean): String {
 }
 
 @Composable
-private fun ChannelRow(c: Channel, lastWatched: Boolean, searching: Boolean, play: () -> Unit) {
+private fun ChannelRow(c: Channel, lastWatched: Boolean, searching: Boolean, modifier: Modifier, play: () -> Unit) {
     val known = eachVisit { Health.works(c) }
-    val works by produceState(known, known) { value = known; if (known == null) { delay(500); value = Health.look(c) } }
-    Surface(onClick = play, shape = RoundedCornerShape(18.dp), color = Ink.card, border = if (lastWatched) BorderStroke(2.5.dp, Ink.accent) else null) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 100.dp).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    val works by produceState(known, known) { value = known; delay(500); value = Health.look(c) }
+    Surface(onClick = play, modifier.ring(18.dp), shape = RoundedCornerShape(18.dp), color = Ink.card, border = if (lastWatched) BorderStroke(2.5.dp, Ink.accent) else null) {
+        Row(Modifier.fillMaxWidth().heightIn(min = if (TV) 108.dp else 100.dp).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Logo(c, Modifier.size(84.dp, 66.dp))
             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                 Words(c.name, 22.sp, lines = 2)

@@ -30,6 +30,7 @@ object M3u {
     private val QUALITY = Regex("""\((\d{3,4}[pi])\)""")
     private val NOTES = Regex("""\[([^\]]+)]""")
     private val SPACES = Regex("\\s+")
+    private val AT_HOME = Regex("""^\w+://(localhost|(10|127)(\.\d+){3}|192\.168(\.\d+){2}|172\.(1[6-9]|2\d|3[01])(\.\d+){2})(:|/|$)""")
     private val REPEATED = Regex("""\b(HD|SD)( (HD|SD))+$""")
 
     fun parse(lines: Sequence<String>): List<Channel> {
@@ -44,6 +45,7 @@ object M3u {
                 line.startsWith("#EXTVLCOPT:http-user-agent=") -> agent = line.substringAfter('=')
                 line.startsWith("#EXTVLCOPT:http-referrer=") -> referrer = line.substringAfter('=')
                 line.isEmpty() || line.startsWith("#") -> Unit
+                AT_HOME.containsMatchIn(line) -> Unit // someone's own device: here it would be a stranger's router or camera
                 info != null -> {
                     val channel = build(info, line, agent, referrer)
                     val seen = byUrl[line]
@@ -101,8 +103,6 @@ object Catalog {
     fun best(channels: List<Channel>, rank: (Channel) -> Int): List<Channel> = channels.sortedBy(rank).distinctBy { it.key }
 }
 
-data class Category(val name: String, val count: Int)
-
 object Categories {
     private val FIRST = listOf("News", "Religious", "Entertainment", "Movies", "Series", "Music", "Sports", "Kids", "General")
 
@@ -110,11 +110,9 @@ object Categories {
     val ELSEWHERE = listOf(WORLD, GUJARATI, MAITHILI)
 
     /** Familiar ones first, then by size. New upstream categories show up by themselves. */
-    fun of(channels: List<Channel>): List<Category> {
+    fun of(channels: List<Channel>): List<String> {
         val counts = HashMap<String, Int>()
         for (c in channels) for (cat in c.categories) counts[cat] = (counts[cat] ?: 0) + 1
-        return counts.map { Category(it.key, it.value) }.sortedWith(
-            compareBy<Category>({ FIRST.indexOf(it.name).let { i -> if (i < 0) 99 else i } }, { -it.count })
-        )
+        return counts.keys.sortedWith(compareBy({ FIRST.indexOf(it).let { i -> if (i < 0) 99 else i } }, { -counts.getValue(it) }))
     }
 }

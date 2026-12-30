@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -57,8 +58,6 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val EDGE = 14.dp
-
 @Composable
 fun HomeScreen(open: (String) -> Unit, ear: Ear, listen: () -> Unit) {
     val context = LocalContext.current
@@ -68,34 +67,39 @@ fun HomeScreen(open: (String) -> Unit, ear: Ear, listen: () -> Unit) {
     val minutes = eachVisit { Store.minutes }
     val slides = remember(best, failed, minutes) { Showcase.slides(best, failed, minutes, Health::rank) }
     val popular = remember(best) { Showcase.popular(best, Health::rank) }
-    val categories = remember(best) { Categories.of(best).map { it.name } + Categories.ELSEWHERE }
+    val categories = remember(best) { Categories.of(best) + Categories.ELSEWHERE }
 
+    val start = remember { Start() }
     LazyVerticalGrid(
-        GridCells.Fixed(4), contentPadding = PaddingValues(vertical = 12.dp, horizontal = EDGE),
+        GridCells.Fixed(if (TV) 6 else 4), contentPadding = if (TV) PaddingValues(LEFT, TOP, RIGHT, TOP) else PaddingValues(vertical = 12.dp, horizontal = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         val full: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
-        item(span = full) { SearchBar(search = { open(TYPING) }, ear, listen, settings = { open(SETTINGS) }) }
+        if (!TV) item(span = full) { SearchBar(search = { open(TYPING) }, ear, listen, settings = { open(SETTINGS) }) }
         if (best.isEmpty() || status == Repo.Status.OFFLINE) item(span = full) {
             val offline = status == Repo.Status.OFFLINE
             Words(if (offline) say("No internet connection", "इंटरनेट नहीं है", "इंटरनेट नहि अछि") else say("Loading channels…", "चैनल आ रहे हैं…", "चैनल आबि रहल अछि…"), 20.sp, if (offline) Ink.red else Ink.soft)
         }
         if (slides.isNotEmpty()) item(span = full) {
-            Slides(slides, broken = { failed = failed + it.url }) { slide ->
+            val broken = { c: Channel -> failed = failed + c.url }
+            val play = { slide: Slide ->
                 val queue = best.filter { slide.kind in it.categories }.let { if (slide.channel in it) it else listOf(slide.channel) + it }
                 PlayerActivity.open(context, queue, queue.indexOf(slide.channel))
             }
+            if (TV) SlideRow(slides, start, broken, play) else Slides(slides, broken, play)
         }
         if (popular.isNotEmpty()) {
             item(span = full) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Words(say("Popular Channels", "लोकप्रिय चैनल", "लोकप्रिय चैनल"), 23.sp, modifier = Modifier.weight(1f))
-                    Box(Modifier.clip(RoundedCornerShape(12.dp)).clickable { open(ALL) }.heightIn(min = 52.dp).padding(horizontal = 8.dp), Alignment.Center) { Words(say("See All ›", "सभी देखें ›", "सभ देखू ›"), 19.sp, Ink.soft) }
+                    if (!TV) Box(Modifier.clip(RoundedCornerShape(12.dp)).clickable { open(ALL) }.heightIn(min = 52.dp).padding(horizontal = 8.dp), Alignment.Center) { Words(say("See All ›", "सभी देखें ›", "सभ देखू ›"), 19.sp, Ink.soft) }
                 }
             }
             item(span = full) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                LazyRow(Modifier.toTheEdge(), contentPadding = ROW_ENDS, horizontalArrangement = Arrangement.spacedBy(if (TV) 16.dp else 12.dp)) {
                     itemsIndexed(popular, key = { _, c -> c.key }) { i, c -> PopularTile(c) { PlayerActivity.open(context, popular, i) } }
+                    // With the remote it is found at the end of the row, not above it.
+                    if (TV) item { BigButton(say("See All ›", "सभी देखें ›", "सभ देखू ›"), Ink.card, Ink.text, modifier = Modifier.width(150.dp)) { open(ALL) } }
                 }
             }
         }
@@ -115,13 +119,13 @@ private fun SearchBar(search: () -> Unit, ear: Ear, listen: () -> Unit, settings
         }
     }
     Surface(onClick = settings, shape = RoundedCornerShape(18.dp), color = Ink.card, modifier = Modifier.width(60.dp).fillMaxHeight()) {
-        Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Settings, say("Settings", "सेटिंग", "सेटिंग"), Modifier.size(34.dp), tint = Ink.text) }
+        Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Settings, if (Updates.waiting) say("Settings, new version", "सेटिंग, नया वर्ज़न", "सेटिंग, नव वर्ज़न") else say("Settings", "सेटिंग", "सेटिंग"), Modifier.size(34.dp).dot(Updates.waiting), tint = Ink.text) }
     }
 }
 
 @Composable
-private fun PopularTile(c: Channel, play: () -> Unit) = Surface(onClick = play, shape = RoundedCornerShape(18.dp), color = Ink.card) {
-    Column(Modifier.width(112.dp).height(88.dp + with(LocalDensity.current) { (17.sp * 2.6f).toDp() }).padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+private fun PopularTile(c: Channel, play: () -> Unit) = Surface(onClick = play, Modifier.ring(18.dp), shape = RoundedCornerShape(18.dp), color = Ink.card) {
+    Column(Modifier.width(if (TV) 129.dp else 112.dp).height(88.dp + with(LocalDensity.current) { (17.sp * 2.6f).toDp() }).padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Logo(c, Modifier.fillMaxWidth().height(68.dp))
         Box(Modifier.fillMaxSize(), Alignment.Center) { 
             // A long word shrinks a little instead of being cut.
@@ -132,7 +136,7 @@ private fun PopularTile(c: Channel, play: () -> Unit) = Surface(onClick = play, 
 
 @Composable
 private fun CategoryTile(look: Look, open: () -> Unit) = Column(
-    Modifier.clip(RoundedCornerShape(20.dp)).clickable(onClick = open).padding(bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally,
+    Modifier.ring(20.dp).clip(RoundedCornerShape(20.dp)).clickable(onClick = open).padding(bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally,
 ) {
     // Lit from the upper left, like a real button.
     val paint = Brush.linearGradient(listOf(lerp(look.color, Color.White, 0.42f), look.color, lerp(look.color, Color.Black, 0.28f)))
@@ -160,21 +164,44 @@ private fun Slides(slides: List<Slide>, broken: (Channel) -> Unit, play: (Slide)
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         HorizontalPager(pager, pageSpacing = 12.dp, key = { slides[it].channel.url }) { i ->
-            val slide = slides[i]
-            var running by remember(slide.channel.url) { mutableStateOf(false) }
-            Box(Modifier.fillMaxWidth().aspectRatio(1.75f).clip(RoundedCornerShape(22.dp)).background(Ink.card).pinch { if (it) play(slide) }.clickable { play(slide) }) {
-                Still(slide.channel, inView = awake && pager.settledPage == i, broken) { running = it }
-                Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xF2000000)))).padding(start = 16.dp, end = 16.dp, top = 44.dp, bottom = 14.dp)) {
-                    LiveBadge()
-                    Words(slide.channel.name, 27.sp, Color.White, lines = 1, modifier = Modifier.padding(top = 4.dp))
-                    Words("${lookOf(slide.kind).label} • ${say("Tap to watch", "देखने के लिए दबाएँ", "देखबाक लेल दबाउ")}", 18.sp, Color.White, bold = false)
-                }
-                if (!running) Icon(Icons.Filled.PlayArrow, null, Modifier.align(Alignment.Center).padding(bottom = 44.dp).size(84.dp).background(Color(0xB3000000), CircleShape).border(3.dp, Color.White, CircleShape).padding(12.dp), tint = Color.White)
-            }
+            SlideCard(slides[i], Modifier.fillMaxWidth().aspectRatio(1.75f), inView = awake && pager.settledPage == i, broken) { play(slides[i]) }
         }
         Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(9.dp)) {
             for (i in slides.indices) Box(Modifier.size(11.dp).background(if (i == pager.currentPage) Ink.accent else Ink.soft.copy(alpha = 0.55f), CircleShape))
         }
+    }
+}
+
+/** On a television: large pictures side by side. They never move by themselves, so OK always opens the one that was meant. */
+@Composable
+private fun SlideRow(slides: List<Slide>, start: Start, broken: (Channel) -> Unit, play: (Slide) -> Unit) {
+    var on by remember { mutableIntStateOf(0) }
+    var awake by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) { awake = true; onPauseOrDispose { awake = false } }
+    // One picture is taken at a time: first where the remote is, then the ones beside it.
+    val turn = if (Options.autoPlay) on else (on..on + 2).firstOrNull { it < slides.size && slides[it].channel.url !in Stills.pictures } ?: on
+    LazyRow(Modifier.toTheEdge(), contentPadding = ROW_ENDS, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        // Without keys: when a channel turns out to be dead, the next one takes its place under the remote.
+        itemsIndexed(slides) { i, slide ->
+            SlideCard(slide, Modifier.startHere(start.takeIf { i == 0 }).onFocusChanged { if (it.hasFocus) on = i }.ring(22.dp).size(344.dp, 194.dp), inView = awake && turn == i, broken) { play(slide) }
+        }
+    }
+}
+
+@Composable
+private fun SlideCard(slide: Slide, modifier: Modifier, inView: Boolean, broken: (Channel) -> Unit, play: () -> Unit) {
+    var running by remember(slide.channel.url) { mutableStateOf(false) }
+    Box(modifier.clip(RoundedCornerShape(22.dp)).background(Ink.card).pinch { if (it) play() }.clickable { play() }) {
+        Still(slide.channel, inView, broken) { running = it }
+        // Darker on a television, where the text stands on the news ticker of the picture.
+        val shade = if (TV) Brush.verticalGradient(0f to Color.Transparent, 0.38f to Color(0xD9000000), 0.62f to Color.Black) else Brush.verticalGradient(listOf(Color.Transparent, Color(0xF2000000)))
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(shade).padding(start = 16.dp, end = 16.dp, top = 44.dp, bottom = 14.dp)) {
+            LiveBadge()
+            Words(slide.channel.name, 27.sp, Color.White, lines = 1, modifier = Modifier.padding(top = 4.dp))
+            val how = if (TV) say("Press OK to watch", "देखने के लिए OK दबाएँ", "देखबाक लेल OK दबाउ") else say("Tap to watch", "देखने के लिए दबाएँ", "देखबाक लेल दबाउ")
+            Words("${lookOf(slide.kind).label} • $how", 18.sp, Color.White, bold = false, lines = if (TV) 1 else Int.MAX_VALUE)
+        }
+        if (!running && !TV) Icon(Icons.Filled.PlayArrow, null, Modifier.align(Alignment.Center).padding(bottom = 44.dp).size(84.dp).background(Color(0xB3000000), CircleShape).border(3.dp, Color.White, CircleShape).padding(12.dp), tint = Color.White)
     }
 }
 

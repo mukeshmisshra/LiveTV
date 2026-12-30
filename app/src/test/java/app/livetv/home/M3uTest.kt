@@ -42,7 +42,7 @@ class M3uTest {
             https://a
             #EXTINF:-1 tvg-id="Z.in" group-title="Brand New",Z
             https://z""")
-        assertEquals(listOf("General", "Brand New"), Categories.of(l).map { it.name })
+        assertEquals(listOf("General", "Brand New"), Categories.of(l))
     }
 
     @Test fun biharChannelsComeFirst() {
@@ -78,5 +78,21 @@ class M3uTest {
         assertEquals(lines.filter { it.isNotBlank() && !it.startsWith("#") }.toSet(), l.map { it.url }.toSet())
         assertTrue(l.size > 300); assertTrue(l.none { it.name.isBlank() || it.name.contains("tvg-") })
         println("streams=${l.size} channels=${Catalog.best(l) { 0 }.size}")
+    }
+
+    @Test fun aLinkListedTwiceKeepsBothCategories() {
+        val c = parse("#EXTINF:-1 tvg-id=\"A.in\" group-title=\"News\",A\nhttps://a\n#EXTINF:-1 tvg-id=\"A.in\" group-title=\"Kids\",A\nhttps://a").single()
+        assertEquals(listOf("News", "Kids"), c.categories)
+    }
+
+    @Test fun addressesInsideAHomeNetworkAreLeftOut() {
+        fun kept(url: String) = parse("#EXTINF:-1 tvg-id=\"A.in\" group-title=\"News\",A\n$url").size == 1
+        for (url in listOf("http://192.168.1.36:8080/canal.m3u8", "http://10.0.0.1/a", "http://172.16.0.9/a", "http://127.0.0.1/a", "http://localhost/a")) assertFalse(url, kept(url))
+        for (url in listOf("http://103.255.250.188:5002/a", "http://172.32.0.1/a", "https://10.tv/a", "https://a/192.168.1.1")) assertTrue(url, kept(url))
+    }
+
+    @Test fun amongUnfamiliarCategoriesTheLargerOneComesFirst() {
+        val l = parse((listOf("Aaa", "Zzz", "Zzz").mapIndexed { i, kind -> "#EXTINF:-1 tvg-id=\"$i.in\" group-title=\"$kind\",$i\nhttps://$i" }).joinToString("\n"))
+        assertEquals(listOf("Zzz", "Aaa"), Categories.of(l))
     }
 }

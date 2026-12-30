@@ -4,16 +4,24 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Only for speaking a channel name; asked for the first time someone taps the microphone. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Only for updating this app itself, when someone taps Update. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <!-- One app for phones and televisions. -->
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.screen.portrait" android:required="false" />
     <queries>
         <package android:name="org.videolan.vlc" />
+        <provider android:authorities="com.liquidtv.launcher.theme" />
         <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH" /></intent>
         <intent><action android:name="android.speech.RecognitionService" /></intent>
     </queries>
-    <!-- Many public TV streams are plain http, so cleartext has to be allowed. -->
+    <!-- Many public TV streams are plain http, so cleartext has to be allowed. No backup: what is watched stays on the phone. -->
     <application
         android:name=".App"
-        android:allowBackup="true"
+        android:allowBackup="false"
+        android:banner="@drawable/banner"
         android:icon="@mipmap/ic_launcher"
         android:label="Live TV"
         android:supportsRtl="false"
@@ -25,10 +33,20 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".TvActivity" android:exported="true" android:screenOrientation="landscape" android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity>
         <activity
             android:name=".PlayerActivity"
             android:configChanges="uiMode|orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:screenOrientation="sensorLandscape"
             android:theme="@style/Theme.LiveTV.Player" />
+        <!-- Lets Android's installer read the downloaded update, and nothing else. -->
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.update" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update" />
+        </provider>
     </application>
 </manifest>

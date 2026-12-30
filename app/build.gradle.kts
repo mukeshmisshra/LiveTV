@@ -11,8 +11,8 @@ android {
         applicationId = "app.livetv.home"
         minSdk = 24
         targetSdk = 34
-        versionCode = 18
-        versionName = "3.4"
+        versionCode = 19
+        versionName = "3.5"
     }
     buildFeatures { compose = true }
     buildTypes {

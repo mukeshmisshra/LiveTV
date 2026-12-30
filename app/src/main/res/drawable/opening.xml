@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The app's icon coming alive: it pops up, the television sways into place, its aerial shakes, and then the red triangle beats and
+  waves go out until the app is ready. Measures of Android's own opening picture: 288 dp, of which only a circle of 192 dp is seen.
+-->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector android:width="288dp" android:height="288dp" android:viewportWidth="108" android:viewportHeight="108">
+            <group android:name="wave" android:pivotX="54" android:pivotY="54">
+                <path android:name="waveLine" android:strokeColor="#E5383B" android:strokeWidth="2.5" android:strokeAlpha="0" android:pathData="M54,27a27,27 0,1 1,0 54a27,27 0,1 1,0 -54z" />
+            </group>
+            <group android:name="wave2" android:pivotX="54" android:pivotY="54">
+                <path android:name="waveLine2" android:strokeColor="#E5383B" android:strokeWidth="2.5" android:strokeAlpha="0" android:pathData="M54,27a27,27 0,1 1,0 54a27,27 0,1 1,0 -54z" />
+            </group>
+            <group android:name="icon" android:pivotX="54" android:pivotY="54" android:scaleX="0.78" android:scaleY="0.78">
+                <path android:fillColor="@color/blue" android:pathData="M54,18a36,36 0,1 1,0 72a36,36 0,1 1,0 -72z" />
+                <group android:name="set" android:pivotX="54" android:pivotY="74">
+                    <group android:name="aerial" android:pivotX="54" android:pivotY="39">
+                        <path android:strokeColor="#FFFFFF" android:strokeWidth="4" android:strokeLineCap="round" android:pathData="M44,29L54,39L64,29" />
+                    </group>
+                    <path android:fillColor="#FFFFFF" android:pathData="M34,39h40a5,5 0,0 1,5 5v25a5,5 0,0 1,-5 5h-40a5,5 0,0 1,-5 -5v-25a5,5 0,0 1,5 -5z" />
+                    <group android:name="play" android:pivotX="54" android:pivotY="56.5">
+                        <path android:fillColor="#C62828" android:pathData="M48,47.5v18l15,-9z" />
+                    </group>
+                </group>
+            </group>
+        </vector>
+    </aapt:attr>
+    <target android:name="icon">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:duration="500" android:interpolator="@android:interpolator/overshoot">
+                <propertyValuesHolder android:propertyName="scaleX" android:valueFrom="0" android:valueTo="0.78" android:valueType="floatType" />
+                <propertyValuesHolder android:propertyName="scaleY" android:valueFrom="0" android:valueTo="0.78" android:valueType="floatType" />
+            </objectAnimator>
+        </aapt:attr>
+    </target>
+    <target android:name="set">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:duration="700" android:interpolator="@android:interpolator/overshoot" android:propertyName="rotation" android:valueFrom="-28" android:valueTo="0" android:valueType="floatType" />
+        </aapt:attr>
+    </target>
+    <target android:name="aerial">
+        <aapt:attr name="android:animation">
+            <set android:ordering="sequentially">
+                <objectAnimator android:startOffset="350" android:duration="110" android:propertyName="rotation" android:valueFrom="0" android:valueTo="16" android:valueType="floatType" />
+                <objectAnimator android:duration="140" android:propertyName="rotation" android:valueFrom="16" android:valueTo="-12" android:valueType="floatType" />
+                <objectAnimator android:duration="140" android:propertyName="rotation" android:valueFrom="-12" android:valueTo="6" android:valueType="floatType" />
+                <objectAnimator android:duration="140" android:propertyName="rotation" android:valueFrom="6" android:valueTo="0" android:valueType="floatType" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="play">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:startOffset="500" android:duration="450" android:repeatCount="infinite" android:repeatMode="reverse" android:interpolator="@android:interpolator/fast_out_slow_in">
+                <propertyValuesHolder android:propertyName="scaleX" android:valueFrom="1" android:valueTo="1.25" android:valueType="floatType" />
+                <propertyValuesHolder android:propertyName="scaleY" android:valueFrom="1" android:valueTo="1.25" android:valueType="floatType" />
+            </objectAnimator>
+        </aapt:attr>
+    </target>
+    <target android:name="wave">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:startOffset="400" android:duration="1200" android:repeatCount="infinite" android:interpolator="@android:interpolator/linear_out_slow_in">
+                <propertyValuesHolder android:propertyName="scaleX" android:valueFrom="1" android:valueTo="1.28" android:valueType="floatType" />
+                <propertyValuesHolder android:propertyName="scaleY" android:valueFrom="1" android:valueTo="1.28" android:valueType="floatType" />
+            </objectAnimator>
+        </aapt:attr>
+    </target>
+    <target android:name="waveLine">
+        <aapt:attr name="android:animation">
+            <!-- Without the first line the wave would be seen for a moment before the icon. -->
+            <set>
+                <objectAnimator android:duration="1" android:propertyName="strokeAlpha" android:valueFrom="0" android:valueTo="0" android:valueType="floatType" />
+                <objectAnimator android:startOffset="400" android:duration="1200" android:repeatCount="infinite" android:interpolator="@android:interpolator/linear" android:propertyName="strokeAlpha" android:valueFrom="1" android:valueTo="0" android:valueType="floatType" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="wave2">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:startOffset="1000" android:duration="1200" android:repeatCount="infinite" android:interpolator="@android:interpolator/linear_out_slow_in">
+                <propertyValuesHolder android:propertyName="scaleX" android:valueFrom="1" android:valueTo="1.28" android:valueType="floatType" />
+                <propertyValuesHolder android:propertyName="scaleY" android:valueFrom="1" android:valueTo="1.28" android:valueType="floatType" />
+            </objectAnimator>
+        </aapt:attr>
+    </target>
+    <target android:name="waveLine2">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator android:duration="1" android:propertyName="strokeAlpha" android:valueFrom="0" android:valueTo="0" android:valueType="floatType" />
+                <objectAnimator android:startOffset="1000" android:duration="1200" android:repeatCount="infinite" android:interpolator="@android:interpolator/linear" android:propertyName="strokeAlpha" android:valueFrom="1" android:valueTo="0" android:valueType="floatType" />
+            </set>
+        </aapt:attr>
+    </target>
+</animated-vector>
