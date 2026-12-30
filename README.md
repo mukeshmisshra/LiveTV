@@ -20,6 +20,7 @@ Get the latest APK from [Releases](../../releases/latest) and open it on the pho
 - **World, Gujarati and Maithili** in categories of their own. World can be narrowed down to one country.
 - **Voice search** in Hindi and English: "Play Aaj Tak", "भजन चलाओ", "न्यूज़ दिखाओ".
 - **Made for older eyes and hands**: large letters and buttons, strong contrast, light and dark.
+- **Player**: large glass buttons over the running picture for pause, full screen, and the previous and next channel by name (clear glass from Android 13 on, plain see-through buttons before).
 - **App language**: English, हिंदी, मैथिली.
 - **Settings**: letter size, auto play, data saver, picture size, and a timer that stops the TV when nobody touches the screen or the remote.
 - **Up to date by itself**: the channel lists are refreshed when the app is opened. Nothing runs in the background.
@@ -37,7 +38,7 @@ You need JDK 17 and the Android SDK (platform 35).
 
 The APK is written to `app/build/outputs/apk/release/`. It is signed with your own debug key, so it cannot be installed over the one from Releases.
 
-To publish an update, raise `versionCode` and `versionName`, build with the same signing key and make a release tagged `v3.6` that carries the file `LiveTV-3.6.apk` (with your number). The app looks for exactly these names at this address, so the repository has to keep its name.
+To publish an update, raise `versionCode` and `versionName`, build with the same signing key and make a release tagged `v3.7` that carries the file `LiveTV-3.7.apk` (with your number). The app looks for exactly these names at this address, so the repository has to keep its name.
 
 Written in Kotlin with Jetpack Compose and Media3 (ExoPlayer).
 

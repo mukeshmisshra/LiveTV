@@ -9,6 +9,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.*
@@ -26,11 +27,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -56,7 +59,6 @@ import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 @Composable
 fun HomeScreen(open: (String) -> Unit, ear: Ear, listen: () -> Unit) {
@@ -71,13 +73,13 @@ fun HomeScreen(open: (String) -> Unit, ear: Ear, listen: () -> Unit) {
 
     val start = remember { Start() }
     LazyVerticalGrid(
-        GridCells.Fixed(if (TV) 6 else 4), contentPadding = if (TV) PaddingValues(LEFT, TOP, RIGHT, TOP) else PaddingValues(vertical = 12.dp, horizontal = 14.dp),
+        GridCells.Fixed(if (TV) 6 else if (bigLetters()) 3 else 4), contentPadding = if (TV) PaddingValues(LEFT, TOP, RIGHT, TOP) else PaddingValues(vertical = 12.dp, horizontal = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         val full: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
         if (!TV) item(span = full) { SearchBar(search = { open(TYPING) }, ear, listen, settings = { open(SETTINGS) }) }
-        if (best.isEmpty() || status == Repo.Status.OFFLINE) item(span = full) {
-            val offline = status == Repo.Status.OFFLINE
+        val offline = status == Repo.Status.OFFLINE && !Repo.online() // the list's own page can be down while the channels play
+        if (best.isEmpty() || offline) item(span = full) {
             Words(if (offline) say("No internet connection", "इंटरनेट नहीं है", "इंटरनेट नहि अछि") else say("Loading channels…", "चैनल आ रहे हैं…", "चैनल आबि रहल अछि…"), 20.sp, if (offline) Ink.red else Ink.soft)
         }
         if (slides.isNotEmpty()) item(span = full) {
@@ -114,7 +116,7 @@ private fun SearchBar(search: () -> Unit, ear: Ear, listen: () -> Unit, settings
     Surface(onClick = search, shape = RoundedCornerShape(18.dp), color = Ink.card, modifier = Modifier.weight(1f)) {
         Row(Modifier.heightIn(min = 60.dp).padding(start = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Icon(Icons.Filled.Search, null, Modifier.size(32.dp), tint = Ink.soft)
-            Words(ear.says ?: say("Search", "खोजें", "खोजू"), 21.sp, if (ear.live) Ink.chosen else Ink.soft, bold = false, lines = 1, modifier = Modifier.weight(1f))
+            Words(ear.says ?: say("Search", "खोजें", "खोजू"), 21.sp, if (ear.live) Ink.red else Ink.soft, bold = false, lines = 1, modifier = Modifier.weight(1f))
             Microphone(ear, listen)
         }
     }
@@ -140,7 +142,7 @@ private fun CategoryTile(look: Look, open: () -> Unit) = Column(
 ) {
     // Lit from the upper left, like a real button.
     val paint = Brush.linearGradient(listOf(lerp(look.color, Color.White, 0.42f), look.color, lerp(look.color, Color.Black, 0.28f)))
-    val size = with(LocalDensity.current) { 46.dp.toSp() } // a picture, so it does not grow with the phone's text size
+    val size = with(LocalDensity.current) { (if (!TV && bigLetters()) 62.dp else 46.dp).toSp() } // a picture, so it only grows with its tile
     val shape = Modifier.fillMaxWidth().aspectRatio(1.05f).clip(RoundedCornerShape(20.dp))
     if (look.picture != null) Image(painterResource(look.picture), null, shape, contentScale = ContentScale.Crop)
     else Box(shape.background(paint).drawBehind {
@@ -148,26 +150,51 @@ private fun CategoryTile(look: Look, open: () -> Unit) = Column(
     }, Alignment.Center) {
         Text(look.icon, Modifier.clearAndSetSemantics { }, style = TextStyle(fontSize = size, shadow = Shadow(Color(0x73000000), Offset(0f, 5f), 12f)))
     }
-    // Long names such as "Parliament" shrink a little instead of breaking.
-    Text(look.label, Modifier.padding(top = 6.dp).height(28.dp).wrapContentHeight(), Ink.text, autoSize = TextAutoSize.StepBased(11.sp, 17.sp, 0.5.sp), fontWeight = FontWeight.Bold, maxLines = 1, textAlign = TextAlign.Center)
+    // Long names such as "Parliament" shrink a little instead of breaking. Only the width may shrink them: Hindi letters are taller than any fixed height.
+    Text(look.label, Modifier.padding(top = 6.dp).heightIn(min = with(LocalDensity.current) { (17.sp * 1.65f).toDp() }).wrapContentHeight(), Ink.text, autoSize = TextAutoSize.StepBased(11.sp, 17.sp, 0.5.sp), fontWeight = FontWeight.Bold, maxLines = 1, textAlign = TextAlign.Center)
 }
 
-/** The big pictures on top. Nothing plays until one is tapped. */
+/** Whether four names no longer fit side by side on a phone, by its own text size and the one chosen in the app. */
+@Composable
+private fun bigLetters() = LocalDensity.current.fontScale > 1.2f
+
+/** Tenths of a second until the next slide; a channel that plays needs a moment before it is seen at all. */
+private val TURN get() = if (Options.autoPlay && !Options.dataSaver) 150 else 40
+
+/** One picture is taken at a time: first of the slide that is looked at, then of the next two, which would not have the time once it is their turn. */
+private fun toTake(slides: List<Slide>, on: Int) = if (Options.autoPlay) on else (on..on + 2).firstOrNull { it < slides.size && slides[it].channel.url !in Stills.pictures } ?: on
+
+/** The big pictures on top. Nothing plays until one is tapped. A bar among the dots fills up, so nobody is surprised when the next one comes. */
 @Composable
 private fun Slides(slides: List<Slide>, broken: (Channel) -> Unit, play: (Slide) -> Unit) {
     val pager = rememberPagerState { slides.size }
     LaunchedEffect(slides.first().channel.key) { pager.scrollToPage(0) } // a different first channel: show it
     var awake by remember { mutableStateOf(false) }
     LifecycleResumeEffect(Unit) { awake = true; onPauseOrDispose { awake = false } }
-    LaunchedEffect(awake, pager.settledPage, slides.size) {
-        if (awake && slides.size > 1) { delay(15_000); pager.animateScrollToPage((pager.settledPage + 1) % slides.size) }
+    val held by pager.interactionSource.collectIsDraggedAsState()
+    var gone by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(awake, held, pager.settledPage, slides.size) {
+        gone = 0f
+        if (!awake || held || slides.size < 2) return@LaunchedEffect
+        // Not an animation: that would redraw at every frame, and on phones with animations turned off it would be over at once.
+        val turn = TURN
+        for (step in 1..turn) { delay(100); gone = step / turn.toFloat() }
+        gone = 0f
+        pager.animateScrollToPage((pager.settledPage + 1) % slides.size)
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        HorizontalPager(pager, pageSpacing = 12.dp, key = { slides[it].channel.url }) { i ->
-            SlideCard(slides[i], Modifier.fillMaxWidth().aspectRatio(1.75f), inView = awake && pager.settledPage == i, broken) { play(slides[i]) }
+        val turn = toTake(slides, pager.settledPage)
+        HorizontalPager(pager, beyondViewportPageCount = 2, pageSpacing = 12.dp, key = { slides[it].channel.url }) { i ->
+            SlideCard(slides[i], Modifier.fillMaxWidth().aspectRatio(1.75f), inView = awake && turn == i, broken) { play(slides[i]) }
         }
         Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(9.dp)) {
-            for (i in slides.indices) Box(Modifier.size(11.dp).background(if (i == pager.currentPage) Ink.accent else Ink.soft.copy(alpha = 0.55f), CircleShape))
+            val ink = Ink.text
+            for (i in slides.indices) {
+                val here = i == pager.currentPage
+                Box(Modifier.size(if (here) 48.dp else 11.dp, 11.dp).clip(CircleShape).background(Ink.soft.copy(alpha = 0.7f)).drawBehind {
+                    if (here) drawRoundRect(ink, size = size.copy(width = size.width * gone), cornerRadius = CornerRadius(size.height / 2))
+                })
+            }
         }
     }
 }
@@ -178,8 +205,7 @@ private fun SlideRow(slides: List<Slide>, start: Start, broken: (Channel) -> Uni
     var on by remember { mutableIntStateOf(0) }
     var awake by remember { mutableStateOf(false) }
     LifecycleResumeEffect(Unit) { awake = true; onPauseOrDispose { awake = false } }
-    // One picture is taken at a time: first where the remote is, then the ones beside it.
-    val turn = if (Options.autoPlay) on else (on..on + 2).firstOrNull { it < slides.size && slides[it].channel.url !in Stills.pictures } ?: on
+    val turn = toTake(slides, on)
     LazyRow(Modifier.toTheEdge(), contentPadding = ROW_ENDS, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         // Without keys: when a channel turns out to be dead, the next one takes its place under the remote.
         itemsIndexed(slides) { i, slide ->
@@ -217,9 +243,9 @@ private fun Still(c: Channel, inView: Boolean, broken: (Channel) -> Unit, runnin
         LaunchedEffect(live && ready) { running(live && ready) }
         if (live || inView && old && !Options.dataSaver) key(c.url, live) { Camera(c, live, broken) { ready = true } }
         // Covers the camera, so without auto play the video it looks at for a moment is never seen.
-        if (!live || !ready) Box(Modifier.fillMaxSize().background(Ink.card), Alignment.TopCenter) {
+        if (!live || !ready) Box(Modifier.fillMaxSize().background(Ink.card), if (TV) Alignment.TopCenter else Alignment.TopStart) { // on a phone the play button is in the middle
             if (picture != null) Image(picture, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            else Logo(c, Modifier.padding(top = 14.dp).size(118.dp, 60.dp))
+            else Logo(c, Modifier.padding(start = if (TV) 0.dp else 16.dp, top = 14.dp).size(if (TV) 118.dp else 112.dp, 60.dp))
         }
     }
 }

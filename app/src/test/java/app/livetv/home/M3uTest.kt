@@ -59,6 +59,13 @@ class M3uTest {
         assertEquals(listOf("https://hd"), Catalog.best(l) { if (it.url == "https://sd") 2 else 0 }.map { it.url })
     }
 
+    @Test fun aRankThatChangesMeanwhileDoesNotDisturbTheOrder() {
+        val channels = parse((1..500).joinToString("\n") { "#EXTINF:-1 tvg-id=\"C$it.in\" group-title=\"News\",C$it\nhttps://c$it" })
+        var asked = 0
+        assertEquals(500, Catalog.best(channels) { asked++ % 3 }.size)
+        assertEquals("each channel only once", 500, asked)
+    }
+
     @Test fun aFailedLinkFallsBackToAnotherVersionOfTheSameChannelOnly() {
         val l = parse("""
             #EXTINF:-1 tvg-id="AajTak.in@SD" group-title="News",Aaj Tak

@@ -3,6 +3,7 @@ package app.livetv.home
 import android.app.Activity
 import android.app.Application
 import android.app.UiModeManager
+import android.media.AudioManager
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
@@ -20,6 +21,8 @@ import kotlinx.coroutines.launch
  * With --es pinch out (or in) two fingers spread (or close) on the screen behind it, 8 seconds later.
  * --ei hour 5 makes an hour 5 seconds long, to try the setting that stops the television.
  * --es url http://... opens that address in the player.
+ * --ei sound 8 takes the sound away 8 seconds later, as another app's music would.
+ * --ez tv true shows on a phone what a television shows, until the app is stopped.
  * --ez traffic true logs how much this app has downloaded.
  */
 class SayActivity : ComponentActivity() {
@@ -32,6 +35,13 @@ class SayActivity : ComponentActivity() {
         if (intent.hasExtra("traffic")) { Log.i("Say", "received ${android.net.TrafficStats.getUidRxBytes(android.os.Process.myUid()) / 1024} KB"); finish(); return }
         intent.getStringExtra("pinch")?.let { pinchNext(it == "out"); finish(); return }
         intent.getStringExtra("url")?.let { PlayerActivity.open(this, listOf(Channel("test", "Test channel", it, null, emptyList(), listOf("News"), null, null)), 0); finish(); return }
+        if (intent.hasExtra("tv")) { TV = true; startActivity(android.content.Intent(this, TvActivity::class.java)); finish(); return }
+        if (intent.hasExtra("sound")) {
+            val wait = intent.getIntExtra("sound", 0) * 1000L
+            @Suppress("DEPRECATION")
+            MainScope().launch { delay(wait); Log.i("Say", "sound taken=${getSystemService(AudioManager::class.java).requestAudioFocus({ }, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)}") }
+            finish(); return
+        }
         if (intent.hasExtra("hour")) { PlayerActivity.hour = intent.getIntExtra("hour", 0) * 1000L; finish(); return }
         val said = intent.getStringExtra("say").orEmpty()
         lifecycleScope.launch { delay(2500); Log.i("Say", "$said -> played=${Speak.play(this@SayActivity, listOf(said))}"); finish() }

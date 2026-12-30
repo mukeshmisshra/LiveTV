@@ -6,9 +6,11 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
+import android.view.LayoutInflater
 import android.view.View
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -21,6 +23,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -29,6 +32,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -55,7 +59,8 @@ class PlayerActivity : ComponentActivity(), Player.Listener {
     private var loading by mutableStateOf(false)
     private var problem by mutableStateOf<String?>(null)
     private var seconds by mutableIntStateOf(0) // until the next channel starts by itself; 0 = it does not
-    private var paused by mutableStateOf(false) // only with the remote
+    private var paused by mutableStateOf(false)
+    private var index by mutableIntStateOf(0)
     private var asleep by mutableStateOf(false) // stopped because nobody touched the screen for hours
     private var note by mutableStateOf<String?>(null)
     private var video: PlayerView? = null
@@ -66,7 +71,6 @@ class PlayerActivity : ComponentActivity(), Player.Listener {
     private var waiting: Job? = null
     private var hideNote: Job? = null
     private var falling: Job? = null
-    private var index = 0
     private var tries = 0
     private var forceHls = false
     private var skipped = 0
@@ -136,8 +140,8 @@ class PlayerActivity : ComponentActivity(), Player.Listener {
 
     /** Goes on with what is on now, not with what was on when it was stopped. */
     private fun pause() {
-        player?.run { if (playWhenReady) pause() else { seekToDefaultPosition(); play() }; paused = !playWhenReady }
-        showControls(true)
+        player?.run { if (playWhenReady) pause() else { seekToDefaultPosition(); play() } }
+        showControls(true, 10_000)
     }
 
     override fun onUserInteraction() { super.onUserInteraction(); stayAwake() }
@@ -154,7 +158,8 @@ class PlayerActivity : ComponentActivity(), Player.Listener {
         }
     }
 
-    private fun go(step: Int) { index = Math.floorMod(index + step, queue.size); play() }
+    private fun near(step: Int) = Math.floorMod(index + step, queue.size)
+    private fun go(step: Int) { index = near(step); play() }
 
     private fun play() { asleep = false; window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); version = null; tried.clear(); playVersion() }
 
@@ -187,6 +192,14 @@ class PlayerActivity : ComponentActivity(), Player.Listener {
     override fun onIsPlayingChanged(playing: Boolean) {
         if (playing) watching = channel.key to SystemClock.elapsedRealtime() else countWatched()
     }
+    /** Also when headphones are pulled out or another app takes the sound. */
+    override fun onPlayWhenReadyChanged(play: Boolean, reason: Int) {
+        paused = !play
+        // Meanwhile a phone may turn its screen off.
+        if (!TV) window.run { if (play) addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+        if (paused) showControls(true)
+    }
+
     private fun countWatched() {
         watching?.let { (key, since) -> Store.addMinutes(key, (SystemClock.elapsedRealtime() - since) / 60_000.0) }
         watching = null
@@ -214,7 +227,7 @@ class PlayerActivity : ComponentActivity(), Player.Listener {
     override fun onPlayerError(error: PlaybackException) {
         when {
             error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW -> player?.run { seekToDefaultPosition(); prepare() }
-            !Repo.online() -> { failedOffline = true; report(say("No internet connection.\nThe channel will start by itself when it is back.", "इंटरनेट नहीं है।\nआते ही चैनल अपने आप चल जाएगा।", "इंटरनेट नहि अछि।\nअबिते चैनल अपने चलि जायत।"), autoNext = false) }
+            !Repo.online() -> offline()
             // Links without a clear file type are usually HLS too.
             error.errorCode in 3000..3999 && !forceHls && !channel.url.contains(".m3u8") -> { forceHls = true; start() }
             error.errorCode in 2000..2002 && tries < 2 -> { tries++; waiting?.cancel(); waiting = scope.launch { delay(1500); start() } }
@@ -225,7 +238,10 @@ class PlayerActivity : ComponentActivity(), Player.Listener {
         }
     }
 
+    private fun offline() { failedOffline = true; report(say("No internet connection.\nThe channel will start by itself when it is back.", "इंटरनेट नहीं है।\nआते ही चैनल अपने आप चल जाएगा।", "इंटरनेट नहि अछि।\nअबिते चैनल अपने चलि जायत।"), autoNext = false) }
+
     private fun failed(text: String) {
+        if (!Repo.online()) return offline() // not the channel's fault
         Health.mark(channel, false)
         val other = Catalog.otherVersion(Repo.alongside(channel), channel, tried, Health::rank)
         if (other != null) { version = other; playVersion() }
@@ -238,7 +254,7 @@ class PlayerActivity : ComponentActivity(), Player.Listener {
         loading = false; problem = text; seconds = 0
         showControls(true)
         if (autoNext) waiting = scope.launch {
-            for (s in 6 downTo 1) { seconds = s; delay(1000) }
+            for (s in 10 downTo 1) { seconds = s; delay(1000) }
             skipped++; go(1)
         }
     }
@@ -252,10 +268,10 @@ class PlayerActivity : ComponentActivity(), Player.Listener {
         runCatching { startActivity(view.setPackage("org.videolan.vlc")) }
     }
 
-    private fun showControls(show: Boolean) {
+    private fun showControls(show: Boolean, millis: Long = 7000) {
         hideControls?.cancel()
         controls = show
-        if (show) hideControls = scope.launch { delay(7000); if (player?.isPlaying == true) controls = false }
+        if (show) hideControls = scope.launch { delay(millis); if (player?.isPlaying == true) controls = false }
     }
 
     /** Remembered for every channel until the picture is pinched back. */
@@ -267,42 +283,75 @@ class PlayerActivity : ComponentActivity(), Player.Listener {
 
     @Composable
     private fun Screen() = Box(Modifier.fillMaxSize().background(Color.Black).pinch(::fillScreen)) {
-        AndroidView({ context -> PlayerView(context).apply { useController = false; setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER); player = this@PlayerActivity.player; video = this } }, Modifier.fillMaxSize()) {
+        val layer = rememberGraphicsLayer()
+        val picture = remember { if (TV || Build.VERSION.SDK_INT < 33) null else Behind(layer) }
+        AndroidView({ context -> (if (picture == null) PlayerView(context) else LayoutInflater.from(context).inflate(R.layout.player, null) as PlayerView).apply { useController = false; setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER); player = this@PlayerActivity.player; video = this } }, if (picture == null) Modifier.fillMaxSize() else Modifier.fillMaxSize().seenThroughGlass(picture)) {
             it.resizeMode = if (Options.fill) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
         }
-        if (!TV) Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClickLabel = say("Show or hide the buttons", "बटन दिखाएँ या छिपाएँ", "बटन देखाउ वा नुकाउ")) { showControls(!(controls && player?.isPlaying == true)) })
-        if (loading) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (!TV) Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClickLabel = say("Show or hide the buttons", "बटन दिखाएँ या छिपाएँ", "बटन देखाउ वा नुकाउ")) { showControls(!(controls && player?.isPlaying == true), 10_000) })
+        val pane = if (TV) Modifier.background(Color(0xCC000000), RoundedCornerShape(18.dp)) else Modifier.glass(picture, 28.dp)
+        if (loading) Column(Modifier.align(Alignment.Center).then(pane).padding(horizontal = 24.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             CircularProgressIndicator(Modifier.size(64.dp), color = Color.White, strokeWidth = 6.dp)
-            Label("$name\n${say("Starting…", "शुरू हो रहा है…", "शुरू भऽ रहल अछि…")}", 23, Modifier.padding(top = 12.dp))
+            val starting = say("Starting…", "शुरू हो रहा है…", "शुरू भऽ रहल अछि…")
+            Label(if (TV) "$name\n$starting" else starting, 23, Modifier.padding(top = 12.dp))
+            if (!TV) Words(say("Tap the screen to see the buttons again", "बटन दोबारा देखने के लिए स्क्रीन छुएँ", "बटन फेर देखबाक लेल स्क्रीन छुबू"), 18.sp, SOFT, bold = false)
         }
-        note?.let { Label(it, 26, Modifier.align(Alignment.Center).background(Color(0xCC000000), RoundedCornerShape(18.dp)).padding(horizontal = 24.dp, vertical = 14.dp)) }
-        problem?.let { text ->
-            Column(Modifier.fillMaxSize().background(Color(0xE60F1B2D)).padding(top = if (TV) 27.dp else 84.dp, bottom = if (TV) 140.dp else 92.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-                Label(text, 26)
-                if (seconds > 0) Label(say("Next channel starts in $seconds seconds", "अगला चैनल $seconds सेकंड में", "अगिला चैनल $seconds सेकंड मे"), 20)
-                Row(Modifier.padding(top = 14.dp), Arrangement.spacedBy(14.dp)) {
-                    Big(if (asleep) say("Keep watching", "देखते रहें", "देखैत रहू") else say("Try again", "फिर कोशिश करें", "फेर कोशिश करू"), Color(0xFF1B6E2D), Modifier.startHere(remember { Start() })) { skipped = 0; play() }
-                    if (vlc && !asleep) Big(say("Play in VLC", "VLC में चलाएँ", "VLC मे चलाउ"), Color(0xFF8A4B00)) { openInVlc() }
-                }
-            }
-        }
-        if (controls && TV) Panel(Modifier.align(Alignment.BottomCenter))
-        else if (controls) {
-            Row(Modifier.fillMaxWidth().background(Color(0xB3000000)).padding(horizontal = 24.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Big("←  ${say("Back", "पीछे", "पाछाँ")}") { finish() }
-                Label(name, 26, Modifier.weight(1f).padding(horizontal = 12.dp), lines = 1)
-                Big(say("Home", "होम", "होम"), icon = R.drawable.ic_home) { MainActivity.home(this@PlayerActivity) }
-            }
-            Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xB3000000)).padding(horizontal = 24.dp, vertical = 10.dp), Arrangement.spacedBy(16.dp)) {
-                Big("◀  ${say("Previous", "पिछला", "पछिला")}", modifier = Modifier.weight(1f)) { skipped = 0; go(-1) }
-                Big("${say("Next", "अगला", "अगिला")}  ▶", modifier = Modifier.weight(1f)) { skipped = 0; go(1) }
+        if (!controls) note?.let { Label(it, 26, Modifier.align(Alignment.Center).then(pane).padding(horizontal = 24.dp, vertical = 14.dp)) }
+        val text = problem
+        if (TV) {
+            if (text != null) Problem(text, Modifier.padding(top = 27.dp, bottom = 140.dp))
+            if (controls) Panel(Modifier.align(Alignment.BottomCenter))
+        } else {
+            if (text != null) Problem(text, Modifier.padding(vertical = 88.dp))
+            val behind = if (text == null) picture else null // nothing is playing then
+            if (controls) {
+                Top(behind, Modifier.align(Alignment.TopCenter))
+                if (text == null && !loading) Big(if (paused) say("Play", "चलाएँ", "चलाउ") else say("Pause", "रोकें", "रोकू"), if (paused) GREEN else null,
+                    Modifier.align(Alignment.Center).heightIn(min = 88.dp), if (paused) R.drawable.ic_play else R.drawable.ic_pause, size = 28, behind = behind) { pause() }
+                Bottom(behind, Modifier.align(Alignment.BottomCenter))
             }
         }
     }
 
+    /** What happened, and the way on. */
+    @Composable
+    private fun Problem(text: String, room: Modifier) = Column(Modifier.fillMaxSize().background(Color(0xE60F1B2D)).then(room), Arrangement.Center, Alignment.CenterHorizontally) {
+        Label(text, 26)
+        val next = queue[near(1)].name
+        if (seconds > 0) Label(say("$next starts in $seconds second${if (seconds == 1) "" else "s"}", "$seconds सेकंड में $next चलेगा", "$seconds सेकंड मे $next चलत"), 20)
+        Row(Modifier.padding(top = 14.dp), Arrangement.spacedBy(14.dp)) {
+            Big(if (asleep) say("Keep watching", "देखते रहें", "देखैत रहू") else say("Try again", "फिर कोशिश करें", "फेर कोशिश करू"), GREEN, Modifier.startHere(remember { Start() })) { skipped = 0; play() }
+            if (vlc && !asleep) Big(say("Play in VLC", "VLC में चलाएँ", "VLC मे चलाउ"), Color(0xFF8A4B00)) { openInVlc() }
+        }
+    }
+
+    /** On a phone: what is on, between the two ways out. */
+    @Composable
+    private fun Top(behind: Behind?, modifier: Modifier) = Row(modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        Big(say("Back", "पीछे", "पाछाँ"), icon = R.drawable.ic_back, behind = behind) { finish() }
+        Box(Modifier.weight(1f), Alignment.Center) {
+            Row(Modifier.glass(behind).heightIn(min = 64.dp).padding(horizontal = 18.dp, vertical = 4.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                Logo(queue[index], Modifier.size(70.dp, 48.dp))
+                Label(name, 26, Modifier.weight(1f, fill = false), lines = 1)
+                if (paused) Words(say("Paused", "रुका हुआ", "रुकल अछि"), 20.sp, SOFT) else if (!loading && problem == null) LiveBadge()
+            }
+        }
+        Big(say("Home", "होम", "होम"), icon = R.drawable.ic_home, behind = behind) { MainActivity.home(this@PlayerActivity) }
+    }
+
+    /** On a phone: the channels beside this one by name, and the size of the picture, for those who do not know that two fingers do it too. */
+    @Composable
+    private fun Bottom(behind: Behind?, modifier: Modifier) = Row(modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally)) {
+        val others = queue.size > 1
+        if (others) Big(say("Previous", "पिछला", "पछिला"), modifier = Modifier.weight(1f), icon = R.drawable.ic_previous, below = queue[near(-1)].name, behind = behind) { skipped = 0; go(-1) }
+        if (problem == null) Big(if (Options.fill) say("Normal size", "सामान्य आकार", "सामान्य आकार") else say("Full screen", "पूरी स्क्रीन", "पूरा स्क्रीन"),
+            modifier = Modifier.fillMaxHeight(), icon = if (Options.fill) R.drawable.ic_normal else R.drawable.ic_full, behind = behind) { fillScreen(!Options.fill); showControls(true, 10_000) }
+        if (others) Big(say("Next", "अगला", "अगिला"), modifier = Modifier.weight(1f), icon = R.drawable.ic_next, below = queue[near(1)].name, after = true, behind = behind) { skipped = 0; go(1) }
+    }
+
     /** On a television: what is on, and which button of the remote does what. */
     @Composable
-    private fun Panel(modifier: Modifier) = Row(modifier.fillMaxWidth().background(Color(0xF70B0E17)).padding(start = 48.dp, end = 48.dp, top = 22.dp, bottom = 27.dp), Arrangement.spacedBy(28.dp), Alignment.CenterVertically) {
+    private fun Panel(modifier: Modifier) = Row(modifier.fillMaxWidth().background(BAR).padding(start = 48.dp, end = 48.dp, top = 22.dp, bottom = 27.dp), Arrangement.spacedBy(28.dp), Alignment.CenterVertically) {
         Logo(queue[index], Modifier.size(116.dp, 80.dp))
         Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
             if (paused) Words(say("Paused", "रुका हुआ", "रुकल अछि"), 20.sp, Color.White) else if (problem == null) LiveBadge()
@@ -326,16 +375,29 @@ class PlayerActivity : ComponentActivity(), Player.Listener {
     private fun Label(text: String, size: Int, modifier: Modifier = Modifier, lines: Int = 3) =
         Text(text, modifier, Color.White, fontSize = size.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = lines, overflow = TextOverflow.Ellipsis, lineHeight = (size * 1.3f).sp)
 
+    /** [below]: a second line; [after]: the picture is on the right. */
     @Composable
-    private fun Big(text: String, color: Color = Ink.button, modifier: Modifier = Modifier, icon: Int? = null, tap: () -> Unit) =
-        Surface(onClick = tap, modifier.ring(18.dp, Color.White), shape = RoundedCornerShape(18.dp), color = color) {
-            Row(Modifier.heightIn(min = 64.dp).padding(horizontal = 22.dp), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-                if (icon != null) Icon(painterResource(icon), null, Modifier.size(30.dp), tint = Color.White)
-                Label(text, 21, lines = 1)
+    private fun Big(text: String, color: Color? = null, modifier: Modifier = Modifier, icon: Int? = null, below: String? = null, after: Boolean = false, size: Int = 21, behind: Behind? = null, tap: () -> Unit) {
+        val glass = !TV && problem == null
+        val shape = RoundedCornerShape(if (TV) 18.dp else 44.dp)
+        Surface(onClick = tap, if (glass) modifier.glass(behind, color = color) else modifier.ring(18.dp, Color.White), shape = shape, color = if (glass) Color.Transparent else color ?: Ink.button) {
+            Row(Modifier.heightIn(min = 64.dp).padding(horizontal = 20.dp, vertical = 6.dp), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+                val picture = @Composable { if (icon != null) Icon(painterResource(icon), null, Modifier.size((size * 1.6f).dp), tint = Color.White) }
+                if (!after) picture()
+                Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally) {
+                    // On a small phone a long word shrinks a little instead of being cut.
+                    Text(text, color = Color.White, autoSize = TextAutoSize.StepBased((size * 0.65f).sp, size.sp, 0.5.sp), fontWeight = FontWeight.Bold, maxLines = 1)
+                    if (below != null) Words(below, 17.sp, SOFT, bold = false, lines = 1)
+                }
+                if (after) picture()
             }
         }
+    }
 
     companion object {
+        private val BAR = Color(0xF70B0E17) // the channel's own words must not show through
+        private val SOFT = Color(0xFFD5DBE6)
+        private val GREEN = Color(0xFF1B6E2D)
         var hour = 3_600_000L // the test app makes it short
         private var queue: List<Channel> = emptyList()
         fun open(context: Context, channels: List<Channel>, index: Int) {

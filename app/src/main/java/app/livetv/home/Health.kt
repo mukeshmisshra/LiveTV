@@ -24,7 +24,7 @@ object Health {
     fun works(c: Channel): Boolean? = checked[c.url]?.let { it > 0 }
     fun rank(c: Channel) = when (works(c)) { true -> 0; null -> 1; false -> 2 }
     fun mark(c: Channel, ok: Boolean) { checked[c.url] = System.currentTimeMillis().let { if (ok) it else -it } }
-    fun save() { runCatching { file.writeText(checked.entries.joinToString("\n") { "${it.value} ${it.key}" }) } }
+    @Synchronized fun save() { runCatching { file.writeText(checked.entries.joinToString("\n") { "${it.value} ${it.key}" }) } }
 
     /** Asks each channel for the first few bytes of its playlist; no video is downloaded. */
     suspend fun check(channels: List<Channel>) = coroutineScope {

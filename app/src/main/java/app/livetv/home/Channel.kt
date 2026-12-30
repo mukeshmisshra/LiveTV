@@ -99,8 +99,8 @@ object Catalog {
     fun otherVersion(channels: List<Channel>, of: Channel, tried: Set<String>, rank: (Channel) -> Int): Channel? =
         channels.filter { it.key == of.key && it.url !in tried && rank(it) < 2 }.minByOrNull(rank)
 
-    /** Best working version of every channel, working channels first. */
-    fun best(channels: List<Channel>, rank: (Channel) -> Int): List<Channel> = channels.sortedBy(rank).distinctBy { it.key }
+    /** Best working version of every channel, working channels first. Asks for each rank only once: it can change meanwhile, and sorting by something that changes can crash. */
+    fun best(channels: List<Channel>, rank: (Channel) -> Int): List<Channel> = channels.groupBy(rank).toSortedMap().values.flatten().distinctBy { it.key }
 }
 
 object Categories {

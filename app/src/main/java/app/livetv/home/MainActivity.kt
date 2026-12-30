@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.speech.SpeechRecognizer
+import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -30,12 +31,15 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -68,6 +72,19 @@ open class MainActivity : ComponentActivity() {
 const val ALL = "*all"
 const val TYPING = "*typing"
 const val SETTINGS = "*settings"
+
+/** Asks the window itself: Android makes the app smaller for the keyboard and does not tell Compose about it. */
+@Composable
+private fun keyboardOpen(): Boolean {
+    val view = LocalView.current
+    var open by remember { mutableStateOf(false) }
+    DisposableEffect(view) {
+        val look = ViewTreeObserver.OnGlobalLayoutListener { open = ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.ime()) == true }
+        view.viewTreeObserver.addOnGlobalLayoutListener(look)
+        onDispose { view.viewTreeObserver.removeOnGlobalLayoutListener(look) }
+    }
+    return open
+}
 
 @Composable
 fun LiveTv(homeTaps: Int) {
@@ -127,8 +144,8 @@ fun LiveTv(homeTaps: Int) {
             Box(Modifier.weight(1f).fillMaxHeight()) { screen() }
         } else Column(awake.fillMaxSize().background(Ink.page)) {
             Box(Modifier.weight(1f).fillMaxWidth()) { screen() }
-            // The only two places in the app. The microphone starts listening straight away.
-            Row(Modifier.fillMaxWidth().background(Ink.bar).padding(horizontal = 8.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // The only two places in the app. The microphone starts listening straight away. Away while someone types: the room is for what is found.
+            if (list != TYPING || !keyboardOpen()) Row(Modifier.fillMaxWidth().background(Ink.bar).padding(horizontal = 8.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BottomButton(home, painterResource(R.drawable.ic_home), chosen = !voice, Modifier.weight(1f)) { voice = false; go(null) }
                 BottomButton(speak, painterResource(R.drawable.ic_mic), chosen = voice, Modifier.weight(1f)) { voice = true; list = null; listen() }
             }

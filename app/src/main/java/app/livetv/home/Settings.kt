@@ -7,8 +7,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -17,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,9 +43,9 @@ fun SettingsScreen(back: () -> Unit) {
             Card(say("Letter size", "अक्षरों का आकार", "अक्षरक आकार")) {
                 Choice(listOf(0 to say("Normal", "सामान्य", "सामान्य"), 1 to say("Large", "बड़े", "पैघ"), 2 to say("Largest", "सबसे बड़े", "सभसँ पैघ")), Options.textSize) { Options.textSize = it }
             }
-            Card(say("Auto play", "ऑटो प्ले", "ऑटो प्ले"), if (Options.dataSaver) say("Stays off while Data saver is on", "डाटा सेविंग चालू है, इसलिए नहीं चलेगा", "डाटा सेविंग चालू अछि, तेँ नहि चलत")
-                else say("The picture on top plays by itself, without sound", "ऊपर वाली स्लाइड अपने आप चलेगी, बिना आवाज़ के", "ऊपर बला स्लाइड अपने चलत, बिना आवाजक")) { Choice(offOn, Options.autoPlay) { Options.autoPlay = it } }
-            Card(say("Data saver", "डाटा सेविंग", "डाटा सेविंग"), say("Uses less internet; the picture is less sharp", "इंटरनेट कम लगेगा, तस्वीर थोड़ी कम साफ़ होगी", "इंटरनेट कम लागत, तस्वीर कनी कम साफ रहत")) { Choice(offOn, Options.dataSaver) { Options.dataSaver = it } }
+            Card(say("Auto play", "ऑटो प्ले", "ऑटो प्ले"), if (Options.dataSaver) say("Stays off while Data saver is on", "इंटरनेट की बचत चालू है, इसलिए नहीं चलेगी", "इंटरनेटक बचत चालू अछि, तेँ नहि चलत")
+                else say("The picture on top plays by itself, without sound", "ऊपर वाली तस्वीर अपने आप चलेगी, बिना आवाज़ के", "ऊपर बला तस्वीर अपने चलत, बिना आवाजक")) { Choice(offOn, Options.autoPlay) { Options.autoPlay = it } }
+            Card(say("Data saver", "इंटरनेट की बचत", "इंटरनेटक बचत"), say("Uses less internet; the picture is less sharp", "इंटरनेट कम लगेगा, तस्वीर थोड़ी कम साफ़ होगी", "इंटरनेट कम लागत, तस्वीर कनी कम साफ रहत")) { Choice(offOn, Options.dataSaver) { Options.dataSaver = it } }
             Card(say("Picture size", "तस्वीर का आकार", "तस्वीरक आकार"), say("Full screen cuts off the edges a little", "पूरी स्क्रीन में किनारे थोड़े कटेंगे", "पूरा स्क्रीन मे किनार कनी कटत")) {
                 Choice(listOf(false to say("Normal", "सामान्य", "सामान्य"), true to say("Full screen", "पूरी स्क्रीन", "पूरा स्क्रीन")), Options.fill) { Options.fill = it }
             }
@@ -101,15 +104,16 @@ fun Card(title: String, about: String? = null, dot: Boolean = false, content: @C
         content()
     }
 
-/** Large buttons side by side; the red one is chosen. */
+/** Large buttons side by side; the blue one is chosen. */
 @Composable
 private fun <T> Choice(options: List<Pair<T, String>>, chosen: T, modifier: Modifier = Modifier, choose: (T) -> Unit) =
     Row(modifier.fillMaxWidth().height(IntrinsicSize.Min).selectableGroup(), Arrangement.spacedBy(if (TV) 20.dp else 8.dp)) {
         for ((value, label) in options) {
             val on = value == chosen
-            Box(Modifier.weight(1f).fillMaxHeight().ring(16.dp).clip(RoundedCornerShape(16.dp)).background(if (on) Ink.accent else Ink.page)
+            Box(Modifier.weight(1f).fillMaxHeight().ring(16.dp).clip(RoundedCornerShape(16.dp)).background(if (on) Ink.picked else Ink.page)
                 .selectable(on, role = Role.RadioButton) { choose(value) }.heightIn(min = 60.dp).padding(6.dp), Alignment.Center) {
-                Words(label, 20.sp, if (on) Color.White else Ink.text, align = TextAlign.Center)
+                // A long word shrinks a little instead of being broken.
+                Text(label, color = if (on) Color.White else Ink.text, autoSize = TextAutoSize.StepBased(13.sp, 20.sp, 0.5.sp), fontWeight = FontWeight.Bold, maxLines = 1, textAlign = TextAlign.Center)
             }
         }
     }

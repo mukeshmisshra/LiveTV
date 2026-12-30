@@ -1,5 +1,6 @@
 package app.livetv.home
 
+import android.graphics.drawable.Drawable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -23,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -50,8 +52,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import coil.compose.SubcomposeAsyncImage
+import coil.request.ImageRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -88,7 +92,7 @@ fun VoiceScreen(missed: String?, ear: Ear, listen: () -> Unit, choose: (String) 
         val said = ear.says
         val size = if (TV) 130.dp else 190.dp // so that everything fits on a television
         Words(if (said != null) said else if (missed != null) say("\"$missed\" not found", "\"$missed\" नहीं मिला", "\"$missed\" नहि भेटल") else say("Say a channel name", "चैनल का नाम बोलें", "चैनलक नाम बाजू"), 29.sp,
-            if (ear.live) Ink.chosen else if (missed != null && said == null) Ink.red else Ink.text, align = TextAlign.Center, modifier = Modifier.padding(top = 10.dp))
+            if (ear.live) Ink.red else if (missed != null && said == null) Ink.red else Ink.text, align = TextAlign.Center, modifier = Modifier.padding(top = 10.dp))
         Surface(onClick = listen, shape = CircleShape, color = Ink.accent, modifier = Modifier.startHere(remember { Start() }).ring(size / 2).rings(ear, size / 2, 22.dp).size(size)) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(painterResource(R.drawable.ic_mic), say("Tap to speak", "बोलने के लिए दबाएँ", "बजबाक लेल दबाउ"), Modifier.size(size * 0.57f), tint = Color.White)
@@ -135,10 +139,10 @@ fun TopBar(title: String, back: () -> Unit) = Row(Modifier.fillMaxWidth().paddin
             Words(say("Back", "पीछे", "पाछाँ"), 20.sp, modifier = Modifier.padding(start = 4.dp))
         }
     }
-    Words(title, 27.sp, modifier = Modifier.padding(start = if (TV) 0.dp else 14.dp))
+    Text(title, Modifier.padding(start = if (TV) 0.dp else 14.dp), Ink.text, autoSize = TextAutoSize.StepBased(18.sp, 27.sp, 0.5.sp), fontWeight = FontWeight.Bold, maxLines = 1)
 }
 
-/** TV guide: buttons for the kinds of channel on top, the channels below. Also shows what was found by typing. */
+/** Buttons for the kinds of channel on top, the channels below. Also shows what was found by typing. */
 @Composable
 fun ListScreen(what: String, choose: (String) -> Unit, back: () -> Unit, ear: Ear, listen: () -> Unit) {
     val best = bestChannels()
@@ -148,10 +152,10 @@ fun ListScreen(what: String, choose: (String) -> Unit, back: () -> Unit, ear: Ea
     val typing = what == TYPING
     val last = eachVisit { Store.recents.firstOrNull() }
     Column(Modifier.fillMaxSize()) {
-        if (typing || !TV) TopBar(if (typing) say("Search", "खोजें", "खोजू") else say("TV Guide", "टीवी गाइड", "टीवी गाइड"), back) else Spacer(Modifier.height(TOP))
+        if (typing || !TV) TopBar(if (typing) say("Search", "खोजें", "खोजू") else if (what == ALL) say("All channels", "सभी चैनल", "सभ चैनल") else lookOf(what).label, back) else Spacer(Modifier.height(TOP))
+        val keyboard = LocalSoftwareKeyboardController.current
         if (typing) {
             val focus = remember { FocusRequester() }
-            val keyboard = LocalSoftwareKeyboardController.current
             val remote = LocalFocusManager.current
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(start = LEFT, end = RIGHT).focusRequester(focus), singleLine = true,
                 textStyle = TextStyle(fontSize = 25.sp, fontWeight = FontWeight.Bold, color = Ink.text), placeholder = { Words(ear.says ?: say("Channel name", "चैनल का नाम", "चैनलक नाम"), 23.sp, Ink.soft, bold = false) },
@@ -170,19 +174,28 @@ fun ListScreen(what: String, choose: (String) -> Unit, back: () -> Unit, ear: Ea
         }
         key(what, country) {
             val found by produceState<List<Channel>?>(null, best, elsewhere, query) { value = withContext(Dispatchers.Default) { pick(what, country, query, best, elsewhere) } }
-            found?.let { Channels(it, last, typing, query) }
+            found?.let {
+                if (typing && it.isEmpty() && query.isNotBlank()) NotFound(speak = { keyboard?.hide(); query = ""; listen() }, all = { keyboard?.hide(); choose(ALL) })
+                else Channels(it, last, typing)
+            }
         }
     }
 }
 
+/** Nothing has the name that was typed: two ways to go on. */
 @Composable
-private fun Channels(found: List<Channel>, last: String?, typing: Boolean, query: String) {
+private fun NotFound(speak: () -> Unit, all: () -> Unit) = Column(Modifier.verticalScroll(rememberScrollState()).padding(start = LEFT, top = 16.dp, end = RIGHT, bottom = TOP), Arrangement.spacedBy(12.dp)) {
+    Words(say("No channel with this name", "इस नाम का चैनल नहीं मिला", "एहि नामक चैनल नहि भेटल"), 22.sp, modifier = Modifier.padding(start = 6.dp))
+    BigButton(say("Say the name", "बोलकर खोजें", "बाजि कऽ खोजू"), Ink.button, tap = speak)
+    BigButton(say("See all channels", "सभी चैनल देखें", "सभ चैनल देखू"), Ink.card, Ink.text, tap = all)
+}
+
+@Composable
+private fun Channels(found: List<Channel>, last: String?, typing: Boolean) {
     val context = LocalContext.current
-    if (found.isEmpty()) Words(when {
-        typing && query.isBlank() -> say("Type in English or Hindi", "English या हिंदी में लिखें", "English वा हिंदी मे लिखू")
-        typing -> say("No channel with this name", "इस नाम का चैनल नहीं मिला", "एहि नामक चैनल नहि भेटल")
-        else -> say("Loading channels…", "चैनल आ रहे हैं…", "चैनल आबि रहल अछि…")
-    }, 19.sp, Ink.soft, bold = false, modifier = Modifier.padding(start = LEFT + 6.dp, top = 12.dp, end = 18.dp, bottom = 12.dp))
+    if (found.isEmpty()) Words(
+        if (typing) say("Type in English or Hindi", "English या हिंदी में लिखें", "English वा हिंदी मे लिखू") else say("Loading channels…", "चैनल आ रहे हैं…", "चैनल आबि रहल अछि…"),
+        19.sp, Ink.soft, bold = false, modifier = Modifier.padding(start = LEFT + 6.dp, top = 12.dp, end = 18.dp, bottom = 12.dp))
     val start = remember { Start() }
     LazyVerticalGrid(
         GridCells.Fixed(if (TV) 2 else 1), Modifier.fillMaxSize(), contentPadding = PaddingValues(LEFT, if (TV) 20.dp else 12.dp, RIGHT, TOP),
@@ -213,7 +226,7 @@ private fun <T> Chips(options: List<T>, chosen: T, label: (T) -> String, choose:
     LazyRow(Modifier.selectableGroup(), rememberLazyListState(options.indexOf(chosen).coerceAtLeast(0)), PaddingValues(start = LEFT, end = RIGHT), horizontalArrangement = Arrangement.spacedBy(if (TV) 14.dp else 10.dp)) {
         items(options, key = { it ?: "" }) { option ->
             val on = option == chosen
-            Box(Modifier.ring(18.dp).clip(RoundedCornerShape(18.dp)).background(if (on) Ink.accent else Ink.card).selectable(on, role = Role.Tab) { choose(option) }.heightIn(min = 54.dp).padding(horizontal = 20.dp), Alignment.Center) {
+            Box(Modifier.ring(18.dp).clip(RoundedCornerShape(18.dp)).background(if (on) Ink.picked else Ink.card).selectable(on, role = Role.Tab) { choose(option) }.heightIn(min = 54.dp).padding(horizontal = 20.dp), Alignment.Center) {
                 Words(label(option), 19.sp, if (on) Color.White else Ink.text)
             }
         }
@@ -230,20 +243,24 @@ private fun about(c: Channel, searching: Boolean): String {
 private fun ChannelRow(c: Channel, lastWatched: Boolean, searching: Boolean, modifier: Modifier, play: () -> Unit) {
     val known = eachVisit { Health.works(c) }
     val works by produceState(known, known) { value = known; delay(500); value = Health.look(c) }
-    Surface(onClick = play, modifier.ring(18.dp), shape = RoundedCornerShape(18.dp), color = Ink.card, border = if (lastWatched) BorderStroke(2.5.dp, Ink.accent) else null) {
+    Surface(onClick = play, modifier.ring(18.dp), shape = RoundedCornerShape(18.dp), color = Ink.card, border = if (lastWatched) BorderStroke(2.5.dp, Ink.chosen) else null) {
         Row(Modifier.fillMaxWidth().heightIn(min = if (TV) 108.dp else 100.dp).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Logo(c, Modifier.size(84.dp, 66.dp))
-            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                Words(c.name, 22.sp, lines = 2)
-                Words(when {
+            Column(Modifier.weight(1f).padding(start = 14.dp), Arrangement.spacedBy(2.dp)) {
+                Words(c.name, 22.sp, lines = 3)
+                val about = when {
                     !c.url.startsWith("http") -> say("Needs the VLC app", "VLC ऐप चाहिए", "VLC ऐप चाही")
                     works == false -> say("May be off air now", "अभी बंद हो सकता है", "एखन बंद भऽ सकैत अछि")
                     lastWatched -> say("Last watched", "पिछली बार देखा", "पछिला बेर देखल")
                     "Geo-blocked" in c.notes -> say("May not play in India", "भारत में शायद न चले", "भारत मे साइत नहि चलत")
                     else -> about(c, searching)
-                }, 18.sp, if (works == false) Ink.red else Ink.soft, bold = false, lines = 1)
+                }
+                // Below the name, which needs the whole width.
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (works == true) LiveBadge()
+                    Words(about, 18.sp, if (works == false) Ink.red else Ink.soft, bold = false, lines = 1)
+                }
             }
-            if (works == true) LiveBadge()
         }
     }
 }
@@ -251,10 +268,23 @@ private fun ChannelRow(c: Channel, lastWatched: Boolean, searching: Boolean, mod
 @Composable
 fun LiveBadge() = Words(say("● LIVE", "● लाइव", "● लाइव"), 15.sp, Color.White, modifier = Modifier.background(Ink.accent, RoundedCornerShape(8.dp)).padding(horizontal = 9.dp, vertical = 2.dp))
 
-/** The channel's logo on white, since most logos are drawn for a light background; its first letters until it arrives. */
+/** Which logos have turned out to need a dark background; kept, so that a list does not flicker while it is scrolled. */
+private val paleLogos = mutableStateMapOf<String, Boolean>()
+
+private fun look(logo: String, picture: Drawable) {
+    if (logo in paleLogos) return
+    val small = picture.toBitmap(80, (80 * picture.intrinsicHeight / picture.intrinsicWidth.coerceAtLeast(1)).coerceIn(8, 160))
+    val pixels = IntArray(small.width * small.height).also { small.getPixels(it, 0, small.width, 0, 0, small.width, small.height) }
+    paleLogos[logo] = pale(pixels, small.width)
+}
+
+/** The channel's logo on white, since most logos are drawn for a light background, or on dark when it is white itself; its first letters until it arrives. */
 @Composable
-fun Logo(c: Channel, modifier: Modifier) = Box(modifier.clip(RoundedCornerShape(12.dp)).background(Color.White), contentAlignment = Alignment.Center) {
-    val letters: @Composable () -> Unit = { Box(contentAlignment = Alignment.Center) { Words(c.name.filter { it.isLetterOrDigit() }.take(2).uppercase(), 25.sp, Ink.button) } }
+fun Logo(c: Channel, modifier: Modifier) = Box(modifier.clip(RoundedCornerShape(12.dp)).background(if (paleLogos[c.logo] == true) Ink.button else Color.White), contentAlignment = Alignment.Center) {
+    val letters: @Composable () -> Unit = { Box(contentAlignment = Alignment.Center) { Words(c.name.filter { it.isLetterOrDigit() }.take(2).uppercase(), 25.sp, if (paleLogos[c.logo] == true) Color.White else Ink.button) } }
     if (c.logo == null) letters()
-    else SubcomposeAsyncImage(c.logo, null, Modifier.fillMaxSize().padding(6.dp), contentScale = ContentScale.Fit, loading = { letters() }, error = { letters() })
+    else SubcomposeAsyncImage(
+        ImageRequest.Builder(LocalContext.current).data(c.logo).allowHardware(false).build(), null, Modifier.fillMaxSize().padding(6.dp), // its pixels are looked at
+        contentScale = ContentScale.Fit, loading = { letters() }, error = { letters() }, onSuccess = { look(c.logo, it.result.drawable) },
+    )
 }

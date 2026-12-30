@@ -11,21 +11,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 
-/** High-contrast colours for older eyes: every text colour is at least 4.5:1 on [page] and [card]. */
+/** High-contrast colours for older eyes: every text colour is at least 4.5:1 on [page] and [card]. What is chosen is [chosen], or white on [picked]. */
 class Palette(
-    val page: Color, val card: Color, val bar: Color, val text: Color, val soft: Color, val chosen: Color, val green: Color, val red: Color,
+    val page: Color, val card: Color, val bar: Color, val text: Color, val soft: Color, val chosen: Color, val picked: Color, val green: Color, val red: Color,
 ) {
-    val accent = Color(0xFFDB1F2C) // behind white text
+    val accent = Color(0xFFDB1F2C) // behind white text; red is for what is live, for the microphone and for news of an update
     val button = Color(0xFF24364F) // behind white text
 }
 
 private val Light = Palette(
     page = Color(0xFFF1F3F8), card = Color.White, bar = Color.White, text = Color(0xFF0F1B2D), soft = Color(0xFF44546A),
-    chosen = Color(0xFFC4161F), green = Color(0xFF1B6E2D), red = Color(0xFFA3281E),
+    chosen = Color(0xFF0B57AE), picked = Color(0xFF0B57AE), green = Color(0xFF1B6E2D), red = Color(0xFFA3281E),
 )
 private val Dark = Palette(
     page = Color(0xFF0B0E17), card = Color(0xFF1B202D), bar = Color(0xFF121622), text = Color.White, soft = Color(0xFFBCC4D2),
-    chosen = Color(0xFFFF5C5C), green = Color(0xFF74DB8F), red = Color(0xFFFF8A80),
+    chosen = Color(0xFF8AB4F8), picked = Color(0xFF2F72D6), green = Color(0xFF74DB8F), red = Color(0xFFFF8A80),
 )
 private val LocalInk = staticCompositionLocalOf { Light }
 val Ink: Palette @Composable get() = LocalInk.current
@@ -80,7 +80,7 @@ private val LOOKS = mapOf(
     "Science" to Look("Science", "विज्ञान", "🔬", Color(0xFF1864AB)),
     "Weather" to Look("Weather", "मौसम", "⛅", Color(0xFF228BE6)),
     "Relax" to Look("Relax", "सुकून", "🧘", Color(0xFF2B8A78), "आराम"),
-    WORLD to Look("World", "वर्ल्ड", "🌐", Color(0xFF5F3DC4)),
+    WORLD to Look("World", "दुनिया", "🌐", Color(0xFF5F3DC4)),
     GUJARATI to Look("Gujarati", "गुजराती", "🦁", Color(0xFFE67700)),
     MAITHILI to Look("Maithili", "मैथिली", "🐟", Color(0xFF087F5B), picture = R.drawable.ic_mithila),
 )

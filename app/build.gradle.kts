@@ -11,8 +11,8 @@ android {
         applicationId = "app.livetv.home"
         minSdk = 24
         targetSdk = 34
-        versionCode = 19
-        versionName = "3.5"
+        versionCode = 20
+        versionName = "3.6"
     }
     buildFeatures { compose = true }
     buildTypes {
@@ -31,8 +31,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    // This check is for LiveData, which the app does not use, and it crashes lint with this Kotlin version.
-    lint { disable += "NullSafeMutableLiveData" }
+    // These checks crash lint with this Kotlin version.
+    lint { disable += listOf("NullSafeMutableLiveData", "FrequentlyChangingValue", "RememberInComposition", "AutoboxingStateCreation") }
 }
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.12.00"))
