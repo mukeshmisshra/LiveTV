@@ -6,6 +6,10 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Only for updating this app itself, when someone taps Update. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Only on a phone, when someone turned on "Only sound": the channel goes on while the screen is off. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <!-- One app for phones and televisions. -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
@@ -42,8 +46,11 @@
         <activity
             android:name=".PlayerActivity"
             android:configChanges="uiMode|orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:launchMode="singleTask"
             android:screenOrientation="sensorLandscape"
+            android:supportsPictureInPicture="true"
             android:theme="@style/Theme.LiveTV.Player" />
+        <service android:name=".SoundService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <!-- Lets Android's installer read the downloaded update, and nothing else. -->
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.update" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update" />

@@ -49,7 +49,7 @@ fun ComponentActivity.show(opened: Boolean, screen: @Composable () -> Unit) {
         }, 150)
     }
     lifecycleScope.launch {
-        withTimeoutOrNull(5_000) { Repo.channels.first { it.isNotEmpty() }; delay(700) } // the channels, and a moment for their pictures
+        withTimeoutOrNull(5_000) { Repo.all.first { it.hindi.isNotEmpty() }; delay(700) } // the channels, and a moment for their pictures
         opening = false
         reportFullyDrawn() // Android writes down how long it took
         icon?.animate()?.alpha(0f)?.scaleX(1.4f)?.scaleY(1.4f)?.setDuration(300)?.withEndAction { page.removeView(icon) }

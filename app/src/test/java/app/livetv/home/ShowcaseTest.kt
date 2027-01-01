@@ -42,17 +42,17 @@ class ShowcaseTest {
     }
 
     @Test fun whatIsWatchedMostComesFirstAndItsKindFillsTheRest() {
-        val row = slides(minutes = mapOf("DDBihar.in" to 5.0, "AasthaBhajan.in" to 90.0, "SanskarTV.in" to 30.0, "Gone.in" to 999.0)) { 0 }
+        val row = slides(minutes = mapOf("DDBihar.in" to 5.0, "AasthaBhajan.in" to 90.0, "SanskarTV.in" to 30.0, "9XJalwa.in" to 1.0, "Gone.in" to 999.0)) { 0 }
         assertEquals(listOf("AasthaBhajan.in", "SanskarTV.in", "DDBihar.in", "Aastha.in"), row.take(4).map { it.channel.key })
+        assertTrue("only looked into", row.none { it.channel.key == "9XJalwa.in" })
         assertEquals(10, row.size); assertEquals(10, row.map { it.channel.key }.distinct().size)
         assertTrue("others stay visible", row.any { it.kind == "News" } && row.any { it.kind == "Entertainment" })
     }
 
-    @Test fun atMostSixOwnChannelsAndNoDeadOnes() {
+    @Test fun nothingButWatchedChannelsOnceThereAreTenAndNoDeadOnes() {
         val news = best.filter { "News" in it.categories }.take(12)
         val row = slides(minutes = news.withIndex().associate { (i, c) -> c.key to 100.0 - i }) { if (it == news[0]) 2 else 0 }
-        assertEquals(news.subList(1, 7).map { it.key }, row.take(6).map { it.channel.key })
-        assertTrue(row.none { it.channel == news[0] }); assertEquals(10, row.size)
+        assertEquals(news.subList(1, 11).map { it.key }, row.map { it.channel.key })
     }
 
     @Test fun watchingAddsUpFadesAndIgnoresSkipping() {

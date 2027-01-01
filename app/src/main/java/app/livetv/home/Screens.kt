@@ -12,10 +12,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -56,11 +56,11 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
+import kotlin.math.PI
+import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import kotlin.math.PI
-import kotlin.math.sin
 
 /** Something the player may have changed: read again on every return to the screen, not while someone is looking at it. */
 @Composable
@@ -91,7 +91,7 @@ fun VoiceScreen(missed: String?, ear: Ear, listen: () -> Unit, choose: (String) 
     ) {
         val said = ear.says
         val size = if (TV) 130.dp else 190.dp // so that everything fits on a television
-        Words(if (said != null) said else if (missed != null) say("\"$missed\" not found", "\"$missed\" नहीं मिला", "\"$missed\" नहि भेटल") else say("Say a channel name", "चैनल का नाम बोलें", "चैनलक नाम बाजू"), 29.sp,
+        Words(if (said != null) said else if (missed != null) say("\"{0}\" not found", "\"{0}\" नहीं मिला", "\"{0}\" नहि भेटल", missed) else say("Say a channel name", "चैनल का नाम बोलें", "चैनलक नाम बाजू"), 29.sp,
             if (ear.live) Ink.red else if (missed != null && said == null) Ink.red else Ink.text, align = TextAlign.Center, modifier = Modifier.padding(top = 10.dp))
         Surface(onClick = listen, shape = CircleShape, color = Ink.accent, modifier = Modifier.startHere(remember { Start() }).ring(size / 2).rings(ear, size / 2, 22.dp).size(size)) {
             Box(contentAlignment = Alignment.Center) {
@@ -148,7 +148,7 @@ fun ListScreen(what: String, choose: (String) -> Unit, back: () -> Unit, ear: Ea
     val best = bestChannels()
     val elsewhere by Repo.elsewhere.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
-    var country by rememberSaveable(what) { mutableStateOf<String?>(null) }
+    var part by rememberSaveable(what) { mutableStateOf<String?>(null) }
     val typing = what == TYPING
     val last = eachVisit { Store.recents.firstOrNull() }
     Column(Modifier.fillMaxSize()) {
@@ -157,29 +157,34 @@ fun ListScreen(what: String, choose: (String) -> Unit, back: () -> Unit, ear: Ea
         if (typing) {
             val focus = remember { FocusRequester() }
             val remote = LocalFocusManager.current
-            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(start = LEFT, end = RIGHT).focusRequester(focus), singleLine = true,
+            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(start = LEFT, end = RIGHT).focusRequester(focus).remoteLeaves(query.isEmpty()), singleLine = true,
                 textStyle = TextStyle(fontSize = 25.sp, fontWeight = FontWeight.Bold, color = Ink.text), placeholder = { Words(ear.says ?: say("Channel name", "चैनल का नाम", "चैनलक नाम"), 23.sp, Ink.soft, bold = false) },
                 trailingIcon = { Microphone(ear, listen) }, shape = RoundedCornerShape(18.dp), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, autoCorrectEnabled = false), keyboardActions = KeyboardActions { keyboard?.hide(); if (TV) remote.moveFocus(FocusDirection.Down) },
                 colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Ink.card, unfocusedContainerColor = Ink.card, unfocusedBorderColor = Ink.soft, focusedBorderColor = Ink.soft, cursorColor = Ink.text))
             LaunchedEffect(Unit) { if (query.isEmpty()) focus.requestFocus() }
         } else {
-            val kinds = remember(best) { listOf(ALL) + Categories.of(best) + Categories.ELSEWHERE }
+            val kinds = remember(best, elsewhere) { listOf(ALL) + Categories.of(best) + Categories.places(elsewhere, Mine.only) }
             Chips(kinds, what, { if (it == ALL) say("All", "सभी", "सभ") else lookOf(it).label }, choose)
-            // Thousands of channels: one country at a time is easier to look through.
-            if (what == WORLD) {
-                val countries = remember(elsewhere) { listOf(null) + Countries.all(elsewhere[WORLD].orEmpty()) }
-                Spacer(Modifier.height(10.dp))
-                Chips(countries, country, { if (it == null) say("All countries", "सभी देश", "सभ देश") else countryName(it) }) { country = it }
-            }
+            Parts(what, elsewhere, part) { part = it }
         }
-        key(what, country) {
-            val found by produceState<List<Channel>?>(null, best, elsewhere, query) { value = withContext(Dispatchers.Default) { pick(what, country, query, best, elsewhere) } }
+        key(what, part) {
+            val found by produceState<List<Channel>?>(null, best, elsewhere, query) { value = withContext(Dispatchers.Default) { pick(what, part, query, best, elsewhere) } }
             found?.let {
                 if (typing && it.isEmpty() && query.isNotBlank()) NotFound(speak = { keyboard?.hide(); query = ""; listen() }, all = { keyboard?.hide(); choose(ALL) })
                 else Channels(it, last, typing)
             }
         }
     }
+}
+
+/** Thousands of channels: one country at a time is easier to look through, or one group of a list the person added. */
+@Composable
+fun Parts(what: String, elsewhere: Map<String, List<Channel>>, part: String?, choose: (String?) -> Unit) {
+    if (what != WORLD && what != OWN) return
+    val parts = remember(what, elsewhere) { elsewhere[what].orEmpty().let { if (what == WORLD) Countries.all(it) else Categories.of(it) } }
+    if (parts.size < 2) return
+    Spacer(Modifier.height(10.dp))
+    Chips(listOf(null) + parts, part, { if (it == null) { if (what == WORLD) say("All countries", "सभी देश", "सभ देश") else say("All", "सभी", "सभ") } else if (what == WORLD) countryName(it) else lookOf(it).label }, choose)
 }
 
 /** Nothing has the name that was typed: two ways to go on. */
@@ -208,13 +213,13 @@ private fun Channels(found: List<Channel>, last: String?, typing: Boolean) {
 
 private const val MOST_FOUND = 200
 
-private fun pick(what: String, country: String?, query: String, best: List<Channel>, elsewhere: Map<String, List<Channel>>): List<Channel> = when (what) {
+fun pick(what: String, part: String?, query: String, best: List<Channel>, elsewhere: Map<String, List<Channel>>): List<Channel> = when (what) {
     TYPING -> {
-        fun search(text: String) = Search.everywhere(best, elsewhere, text, spoken = false) { Health.works(it) == false }.distinctBy { it.key }.take(MOST_FOUND)
+        fun search(text: String) = Search.everywhere(best, elsewhere, text, spoken = false) { Health.works(it) == false }.distinctBy { it.key }.distinctBy { it.url }.take(MOST_FOUND)
         search(query).ifEmpty { search(Voice.name(query)) }
     }
     ALL -> best
-    in elsewhere -> Catalog.best(elsewhere.getValue(what), Health::rank).filter { country == null || Countries.of(it) == country }
+    in elsewhere -> Catalog.best(elsewhere.getValue(what), Health::rank).filter { part == null || if (what == WORLD) Countries.of(it) == part else part in it.categories }
     else -> best.filter { what in it.categories }
 }
 
@@ -222,7 +227,7 @@ private fun countryName(code: String) = Countries.name(code, say("en", "hi", "hi
 
 /** A row of buttons, of which one is chosen. */
 @Composable
-private fun <T> Chips(options: List<T>, chosen: T, label: (T) -> String, choose: (T) -> Unit) =
+fun <T> Chips(options: List<T>, chosen: T, label: (T) -> String, choose: (T) -> Unit) =
     LazyRow(Modifier.selectableGroup(), rememberLazyListState(options.indexOf(chosen).coerceAtLeast(0)), PaddingValues(start = LEFT, end = RIGHT), horizontalArrangement = Arrangement.spacedBy(if (TV) 14.dp else 10.dp)) {
         items(options, key = { it ?: "" }) { option ->
             val on = option == chosen

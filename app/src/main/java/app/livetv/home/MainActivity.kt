@@ -12,7 +12,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -27,20 +29,29 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.keepScreenOn
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -48,7 +59,7 @@ open class MainActivity : ComponentActivity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         if (TV && this !is TvActivity) { startActivity(Intent(this, TvActivity::class.java)); finish(); return }
-        show(opened = state == null) { LiveTvTheme { LiveTv(homeTaps) } }
+        show(opened = state == null) { LiveTvTheme { if (Updates.waiting) UpdateScreen() else LiveTv(homeTaps) } }
     }
 
     private var homeTaps by mutableIntStateOf(0)
@@ -72,6 +83,7 @@ open class MainActivity : ComponentActivity() {
 const val ALL = "*all"
 const val TYPING = "*typing"
 const val SETTINGS = "*settings"
+const val WHO = "*who"
 
 /** Asks the window itself: Android makes the app smaller for the keyboard and does not tell Compose about it. */
 @Composable
@@ -120,49 +132,63 @@ fun LiveTv(homeTaps: Int) {
 
     BackHandler(enabled = list != null || voice || ear.busy) { if (ear.busy) ear.stop() else if (list != null) go(null) else voice = false }
 
-    // A dark screen would stop the download of an update.
-    val awake = if (Updates.step == Updates.Step.LOADING) Modifier.keepScreenOn() else Modifier
-    val screen: @Composable () -> Unit = {
+    val screen: @Composable (aside: () -> Dp) -> Unit = { aside ->
         val open = list
         when {
             open == SETTINGS -> SettingsScreen(back = { go(null) })
+            open == WHO -> WhoScreen(back = { go(null) })
             open != null -> ListScreen(open, choose = { go(it) }, back = { go(null) }, ear, listen = ::listen)
             voice -> VoiceScreen(missed, ear, listen = ::listen, choose = { ear.stop(); play(listOf(it)) }, type = { go(TYPING) })
-            else -> HomeScreen(open = { go(it) }, ear, listen = ::listen)
+            else -> HomeScreen(open = { go(it) }, ear, listen = ::listen, aside)
         }
     }
     val home = say("Home", "होम", "होम"); val speak = say("Voice Search", "बोलकर खोजें", "बाजि कऽ खोजू")
     Box {
-        if (TV) Row(awake.fillMaxSize().background(Ink.page)) {
-            // Always in sight on the left, where the remote gets from anywhere.
-            Column(Modifier.fillMaxHeight().width(180.dp).background(Ink.bar).padding(start = 36.dp, end = 12.dp).selectableGroup(), Arrangement.spacedBy(16.dp, Alignment.CenterVertically)) {
+        if (TV) Box(Modifier.fillMaxSize().background(Ink.page)) {
+            // In sight when the app opens. It makes room as soon as someone goes on in the screen, and comes back when the remote goes to the left.
+            var menu by remember { mutableStateOf(true) }
+            var inMenu by remember { mutableStateOf(false) }
+            val out by animateFloatAsState(if (menu) 1f else 0f)
+            Box(Modifier.fillMaxSize().offset { IntOffset((ASIDE.toPx() * out).roundToInt(), 0) }.onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown) menu = false; false }) { screen { ASIDE * out } }
+            Column(
+                Modifier.fillMaxHeight().offset { IntOffset((MENU.toPx() * (out - 1)).roundToInt(), 0) }.width(MENU).background(Ink.bar)
+                    .onFocusChanged { if (it.hasFocus) menu = true else if (inMenu) menu = false; inMenu = it.hasFocus }
+                    // Only from the right of it: up and down stay in the screen.
+                    .focusProperties { onEnter = { if (requestedFocusDirection == FocusDirection.Up || requestedFocusDirection == FocusDirection.Down) cancelFocusChange() } }.focusGroup()
+                    .padding(start = 36.dp, end = 12.dp).selectableGroup(),
+                Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+            ) {
+                Profiles.now?.takeIf { Profiles.all.size > 1 }?.let { BottomButton(it.name, null, chosen = list == WHO, Modifier.fillMaxWidth(), it) { go(WHO) } }
                 BottomButton(home, painterResource(R.drawable.ic_home), chosen = !voice && list == null, Modifier.fillMaxWidth()) { voice = false; go(null) }
                 BottomButton(say("Search", "खोजें", "खोजू"), rememberVectorPainter(Icons.Filled.Search), chosen = list == TYPING, Modifier.fillMaxWidth()) { go(TYPING) }
                 BottomButton(speak, painterResource(R.drawable.ic_mic), chosen = voice && list == null, Modifier.fillMaxWidth()) { voice = true; list = null; listen() }
-                BottomButton(say("Settings", "सेटिंग", "सेटिंग"), rememberVectorPainter(Icons.Filled.Settings), chosen = list == SETTINGS, Modifier.fillMaxWidth(), dot = Updates.waiting) { go(SETTINGS) }
+                BottomButton(say("Settings", "सेटिंग", "सेटिंग"), rememberVectorPainter(Icons.Filled.Settings), chosen = list == SETTINGS, Modifier.fillMaxWidth()) { go(SETTINGS) }
             }
-            Box(Modifier.weight(1f).fillMaxHeight()) { screen() }
-        } else Column(awake.fillMaxSize().background(Ink.page)) {
-            Box(Modifier.weight(1f).fillMaxWidth()) { screen() }
+        } else Column(Modifier.fillMaxSize().background(Ink.page)) {
+            Box(Modifier.weight(1f).fillMaxWidth()) { screen { 0.dp } }
             // The only two places in the app. The microphone starts listening straight away. Away while someone types: the room is for what is found.
             if (list != TYPING || !keyboardOpen()) Row(Modifier.fillMaxWidth().background(Ink.bar).padding(horizontal = 8.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BottomButton(home, painterResource(R.drawable.ic_home), chosen = !voice, Modifier.weight(1f)) { voice = false; go(null) }
                 BottomButton(speak, painterResource(R.drawable.ic_mic), chosen = voice, Modifier.weight(1f)) { voice = true; list = null; listen() }
             }
         }
-        if (list != SETTINGS) UpdateNotice(Modifier.align(Alignment.TopCenter).padding(horizontal = 12.dp, vertical = TOP)) { go(SETTINGS) }
     }
 }
 
+/** The menu on a television, and how far the screen moves aside for it. */
+private val MENU = 180.dp
+private val ASIDE = 156.dp
+
 @Composable
-private fun BottomButton(label: String, icon: Painter, chosen: Boolean, modifier: Modifier, dot: Boolean = false, tap: () -> Unit) {
+private fun BottomButton(label: String, icon: Painter?, chosen: Boolean, modifier: Modifier, person: Profile? = null, tap: () -> Unit) {
     val ink = if (chosen) Ink.chosen else Ink.soft
     Column(
         modifier.ring(18.dp).clip(RoundedCornerShape(18.dp))
             .selectable(chosen, role = Role.Tab, onClick = tap).heightIn(min = 80.dp).padding(vertical = 8.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, if (dot) say("New version", "नया वर्ज़न", "नव वर्ज़न") else null, Modifier.size(40.dp).dot(dot), tint = ink)
-        Text(label, color = ink, fontSize = 19.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        if (icon != null) Icon(icon, null, Modifier.size(40.dp), tint = ink)
+        if (person != null) Face(person.face, person.color, 40.dp)
+        Text(label, color = ink, fontSize = 19.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }

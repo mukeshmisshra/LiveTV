@@ -31,17 +31,18 @@ object Showcase {
         "DDSports.in", "DangalTV.in", "SonyMax.in", "NDTVIndia.in", "DDBihar.in", "Goldmines.in",
     )
 
-    private const val OWN = 6
+    /** From so many minutes on a channel is one that the person watches; less is only a look at what is on. */
+    private const val WATCHES = 3.0
 
     /**
-     * First the channels this person watches most, by [minutes]; the rest from [SLIDES], with the kinds they watch most in front.
+     * The channels this person watches most, by [minutes]. Only while there are fewer than ten of them the rest comes from [SLIDES], with the kinds they watch most in front.
      * Never the same channel twice, and none that is known to be dead or has just failed.
      */
     fun slides(best: List<Channel>, failed: Set<String>, minutes: Map<String, Double>, rank: (Channel) -> Int): List<Slide> {
         val used = HashSet<String>()
         fun usable(c: Channel) = c.key !in used && c.url !in failed && c.url.startsWith("http") && rank(c) < 2
         val watched = best.filter { it.key in minutes }.sortedByDescending { minutes.getValue(it.key) }
-        val own = watched.filter(::usable).take(OWN).map { used += it.key; Slide(it.categories.first(), it) }
+        val own = watched.filter { minutes.getValue(it.key) >= WATCHES && usable(it) }.take(SLIDES.size).map { used += it.key; Slide(it.categories.first(), it) }
         val byKind = HashMap<String, Double>()
         for (c in watched) for (kind in c.categories) byKind[kind] = (byKind[kind] ?: 0.0) + minutes.getValue(c.key)
         val more = SLIDES.sortedByDescending { byKind[it.first] ?: 0.0 }.asSequence().mapNotNull { (kind, known) ->

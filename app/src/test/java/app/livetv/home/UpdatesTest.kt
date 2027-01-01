@@ -30,4 +30,17 @@ class UpdatesTest {
         assertNull(Updates.versionIn("https://github.com/mukeshmisshra/LiveTV/releases/tag/v3.6/../../evil"))
         assertNull(Updates.versionIn("https://github.com/mukeshmisshra/LiveTV/releases/tag/beta"))
     }
+
+    @Test fun whatIsNewIsThereInEveryLanguage() {
+        val text = java.io.File("src/main/assets/news.txt").readText()
+        val english = Updates.newsIn(text, "en")
+        assertTrue(english.size in 1..8)
+        for (code in Languages.CODES.drop(1)) Updates.newsIn(text, code).let { assertEquals(code, english.size, it.size); assertNotEquals(code, english, it) }
+    }
+
+    @Test fun whatIsNewFallsBackToEnglish() {
+        assertEquals(listOf("One", "Two"), Updates.newsIn("en\nOne\nTwo\n\nhi\nएक\nदो\n", "ta"))
+        assertEquals(listOf("एक", "दो"), Updates.newsIn("en\nOne\nTwo\n\nhi\nएक\nदो\n", "hi"))
+        assertEquals(emptyList<String>(), Updates.newsIn("", "hi"))
+    }
 }

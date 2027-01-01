@@ -2,6 +2,7 @@ package app.livetv.home
 
 import android.content.Context
 import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -11,6 +12,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 
@@ -19,13 +21,17 @@ object Streams {
 
     private const val SMALL = 360
 
+    /** For everything that is heard: other apps stop their music, and a call is not disturbed. */
+    val SOUND: AudioAttributes = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()
+
     /** A player with [c] loaded, but not started. Nothing sharper than [width] x [height], or 640 x 360 to save data, is downloaded; [brief] fetches only a second or two. */
     @OptIn(UnstableApi::class)
     fun player(context: Context, c: Channel, width: Int, height: Int, forceHls: Boolean = false, brief: Boolean = false): ExoPlayer {
         val http = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
             .setUserAgent(c.userAgent ?: USER_AGENT).setConnectTimeoutMs(12000).setReadTimeoutMs(12000)
         c.referrer?.let { http.setDefaultRequestProperties(mapOf("Referer" to it)) }
-        return ExoPlayer.Builder(context).setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http)))
+        // The home screen of a television can have two videos at once: when its chip has no decoder left, Android's own one is used.
+        return ExoPlayer.Builder(context, DefaultRenderersFactory(context).setEnableDecoderFallback(true)).setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http)))
             .apply { if (brief) setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(1500, 1500, 500, 500).build()) }.build().apply {
             val save = Options.dataSaver
             trackSelectionParameters = trackSelectionParameters.buildUpon().setMaxVideoSize(if (save) minOf(width, SMALL * 16 / 9) else width, if (save) minOf(height, SMALL) else height).build()

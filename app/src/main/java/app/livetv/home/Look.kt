@@ -80,10 +80,14 @@ private val LOOKS = mapOf(
     "Science" to Look("Science", "विज्ञान", "🔬", Color(0xFF1864AB)),
     "Weather" to Look("Weather", "मौसम", "⛅", Color(0xFF228BE6)),
     "Relax" to Look("Relax", "सुकून", "🧘", Color(0xFF2B8A78), "आराम"),
+    OWN to Look("My list", "मेरी लिस्ट", "📋", Color(0xFF9C36B5), "हमर लिस्ट"),
     WORLD to Look("World", "दुनिया", "🌐", Color(0xFF5F3DC4)),
     GUJARATI to Look("Gujarati", "गुजराती", "🦁", Color(0xFFE67700)),
     MAITHILI to Look("Maithili", "मैथिली", "🐟", Color(0xFF087F5B), picture = R.drawable.ic_mithila),
 )
+
+/** With the categories that the app does not know yet at the end, so that a new one does not push the others away. */
+fun newOnesLast(categories: List<String>) = categories.sortedBy { it !in LOOKS }
 
 /** A category added upstream later still gets a tile, under its own name. */
 fun lookOf(category: String) = LOOKS[category] ?: Look(category, category, "📺", Color(0xFF37474F))

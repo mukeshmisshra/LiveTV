@@ -21,10 +21,13 @@ Get the latest APK from [Releases](../../releases/latest) and open it on the pho
 - **Voice search** in Hindi and English: "Play Aaj Tak", "भजन चलाओ", "न्यूज़ दिखाओ".
 - **Made for older eyes and hands**: large letters and buttons, strong contrast, light and dark.
 - **Player**: large glass buttons over the running picture for pause, full screen, and the previous and next channel by name (clear glass from Android 13 on, plain see-through buttons before).
-- **App language**: English, हिंदी, मैथिली.
-- **Settings**: letter size, auto play, data saver, picture size, and a timer that stops the TV when nobody touches the screen or the remote.
-- **Up to date by itself**: the channel lists are refreshed when the app is opened. Nothing runs in the background.
-- **New versions of the app**: when there is one, a small notice shows for three seconds, and a red dot stays at Settings until it is installed. The Update button there downloads the new version from the Releases here and Android installs it over the old one; settings stay. (From version 3.5 on.)
+- **App language**: English, हिंदी, मैथिली, বাংলা, मराठी, తెలుగు, தமிழ், ગુજરાતી, اردو, ಕನ್ನಡ.
+- **Settings**: letter size, auto play, data saver, video quality, picture size, and a timer that stops the TV when nobody touches the screen or the remote.
+- **Your own home screen and channels**: choose which rows the home screen shows and in which order, keep your own channels in a row of their own, hide others, and add any M3U list by its link. What you add comes below the categories until you move it up. The link stays on your device.
+- **Profiles**: up to 5 people on one phone or television, each with a name, a short number and an emoji or a photo. Each has their own channels, home screen, Watch Again, language and letter size. Without an account: they stay on that device.
+- **Small window and only sound** (phones, Android 8 and newer): the channel goes on in a corner while you use another app, and, if you turn it on in Settings, its sound goes on when the screen is off.
+- **Up to date by itself**: the channel lists are refreshed when the app is opened. Nothing runs in the background, except the sound of a channel you left on.
+- **New versions of the app**: when there is one, it is downloaded as soon as the app is opened, and the app does nothing else until it is installed. The screen says what is new; Android asks once before it installs it over the old one, and settings stay. (From version 3.7 on. 3.5 and 3.6 only show a notice and have the Update button in Settings.)
 - What you watch stays on your phone. It is only used to choose the pictures on the home screen, and it is not part of Google's backup.
 - When you speak, the phone's own speech service (usually Google's) turns your voice into text. The app does not record or keep it.
 
@@ -38,7 +41,7 @@ You need JDK 17 and the Android SDK (platform 35).
 
 The APK is written to `app/build/outputs/apk/release/`. It is signed with your own debug key, so it cannot be installed over the one from Releases.
 
-To publish an update, raise `versionCode` and `versionName`, build with the same signing key and make a release tagged `v3.7` that carries the file `LiveTV-3.7.apk` (with your number). The app looks for exactly these names at this address, so the repository has to keep its name.
+To publish an update, raise `versionCode` and `versionName`, build with the same signing key and make a release tagged `v3.7` that carries the file `LiveTV-3.7.apk` (with your number). Write what is new into `app/src/main/assets/news.txt` first, in every language: people see it on the update screen. The app looks for exactly these names at this address, so the repository has to keep its name.
 
 Written in Kotlin with Jetpack Compose and Media3 (ExoPlayer).
 

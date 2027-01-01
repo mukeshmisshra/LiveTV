@@ -9,11 +9,11 @@ data class Channel(
     val categories: List<String>,
     val userAgent: String?,
     val referrer: String?,
-    /** The one category this channel is shown in, for channels that are not in Hindi: [WORLD], [GUJARATI] or [MAITHILI]. */
+    /** The one category this channel is shown in, for channels that are not in the Hindi list: [OWN], [WORLD], [GUJARATI] or [MAITHILI]. */
     val place: String? = null,
 ) {
-    /** The HD and SD versions of one channel share this, so it is listed only once. In the world list other versions are often in other languages, so there they count as channels. */
-    val key: String get() = (if (place == WORLD) id.removeSuffix("@SD").removeSuffix("@HD") else id.substringBefore('@')).ifEmpty { url }
+    /** The HD and SD versions of one channel share this, so it is listed only once. In the world list other versions are often in other languages, so there they count as channels. Lists that people add use the same id for all kinds of things. */
+    val key: String get() = if (place == OWN) url else (if (place == WORLD) id.removeSuffix("@SD").removeSuffix("@HD") else id.substringBefore('@')).ifEmpty { url }
 
     // For searching; the world list is too long to work these out again for every letter typed.
     val plain by lazy(LazyThreadSafetyMode.PUBLICATION) { Search.plain(name) }
@@ -21,6 +21,8 @@ data class Channel(
 }
 
 const val WORLD = "World"
+/** The channels of the lists that the person added. */
+const val OWN = "My list"
 const val GUJARATI = "Gujarati"
 const val MAITHILI = "Maithili"
 
@@ -108,6 +110,10 @@ object Categories {
 
     /** Shown after the Hindi categories. */
     val ELSEWHERE = listOf(WORLD, GUJARATI, MAITHILI)
+
+    /** The same and then the person's own list, once there is one. With [only] their own channels to show, just the ones that have any. */
+    fun places(elsewhere: Map<String, List<Channel>>, only: Boolean): List<String> =
+        (ELSEWHERE + OWN).filter { it != OWN && !only || !elsewhere[it].isNullOrEmpty() }
 
     /** Familiar ones first, then by size. New upstream categories show up by themselves. */
     fun of(channels: List<Channel>): List<String> {
