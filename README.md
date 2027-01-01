@@ -5,8 +5,7 @@ A simple Android TV app made for parents and grandparents. Open it, tap a channe
 **बड़ों के लिए बना आसान लाइव टीवी ऐप।** चैनल दबाइए या बोलिए "आज तक चलाओ", और चैनल चल जाएगा।
 
 <p>
-  <img src="docs/categories.png" width="240" alt="Categories, with World, Gujarati and Maithili at the end">
-  <img src="docs/listening.png" width="240" alt="Home screen while the microphone is listening">
+  <img src="docs/categories.png" width="240" alt="Home screen with popular channels and the categories">
   <img src="docs/settings.png" width="240" alt="Settings in Maithili">
 </p>
 
