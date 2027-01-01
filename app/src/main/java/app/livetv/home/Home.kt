@@ -31,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
@@ -42,10 +43,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -57,6 +58,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -72,15 +74,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
+/** What was last in the rows that take a moment to load, so that the home screen has the same height as before when someone comes back to it. */
+class Rows { var mine = emptyList<Channel>(); var added = emptyList<Channel>(); var again = emptyList<Channel>() }
+
 @kotlin.OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun HomeScreen(open: (String) -> Unit, ear: Ear, listen: () -> Unit, aside: () -> Dp) {
+fun HomeScreen(open: (String) -> Unit, ear: Ear, listen: () -> Unit, aside: () -> Dp, last: Rows) {
     val context = LocalContext.current
     val best = bestChannels()
     val loading = Repo.all.collectAsState().value.hindi.isEmpty()
@@ -93,9 +98,9 @@ fun HomeScreen(open: (String) -> Unit, ear: Ear, listen: () -> Unit, aside: () -
     val recents = eachVisit { Store.recents }
     val elsewhere by Repo.elsewhere.collectAsState() // the world list comes a moment after the others
     val categories = remember(best, elsewhere) { newOnesLast(Categories.of(best) + Categories.places(elsewhere, Mine.only)) - OWN } // that one has a row
-    val mine by produceState(emptyList<Channel>(), best, elsewhere) { value = withContext(Dispatchers.Default) { Repo.byKey(Mine.channels) } }
-    val added by produceState(emptyList<Channel>(), elsewhere) { value = withContext(Dispatchers.Default) { Catalog.best(elsewhere[OWN].orEmpty(), Health::rank) } }
-    val again by produceState(emptyList<Channel>(), best, elsewhere, recents) { if (!TV) value = withContext(Dispatchers.Default) { Repo.byKey(recents).take(10) } }
+    val mine by produceState(last.mine, best, elsewhere) { value = withContext(Dispatchers.Default) { Repo.byKey(Mine.channels) }; last.mine = value }
+    val added by produceState(last.added, elsewhere) { value = withContext(Dispatchers.Default) { Catalog.best(elsewhere[OWN].orEmpty(), Health::rank) }; last.added = value }
+    val again by produceState(last.again, best, elsewhere, recents) { if (!TV) { value = withContext(Dispatchers.Default) { Repo.byKey(recents).take(10) }; last.again = value } }
     val rows = Mine.rows - Mine.hiddenRows.toSet()
     val broken = { c: Channel -> failed = failed + c.url }
     val play = { slide: Slide ->
@@ -105,26 +110,34 @@ fun HomeScreen(open: (String) -> Unit, ear: Ear, listen: () -> Unit, aside: () -
     val start = remember { Start() }
 
     // On a television: the row and the place in it where the remote was last. That channel is the large one on top.
-    var inRow by remember { mutableStateOf("slides") }
-    var at by remember { mutableIntStateOf(0) }
+    var inRow by rememberSaveable { mutableStateOf("slides") }
+    var at by rememberSaveable { mutableIntStateOf(0) }
+    // Where the remote itself was, also among the categories; null is the button to watch. It goes back there from another screen.
+    var spot by rememberSaveable { mutableStateOf<String?>(null) }
+    val back = remember { spot?.takeIf { it.substringBefore(' ') in rows } }
+    val deep = remember { booleanArrayOf(false) } // below the first line of the categories
+    fun Modifier.reached(name: String, i: Int) = onFocusChanged { if (TV && it.hasFocus) { spot = "$name $i"; deep[0] = name == "categories" && i >= ACROSS; if (name != "categories") { inRow = name; at = i } } }
+    @Composable fun Modifier.returnHere(name: String, i: Int) = reached(name, i).startHere(start.takeIf { back == "$name $i" })
     fun logosOf(name: String) = when (name) { "mine" -> mine; "added" -> added; "popular" -> popular; else -> emptyList() }
     fun slide(name: String, i: Int) = if (name == "slides") slides.getOrNull(i) else logosOf(name).getOrNull(i)?.let { Slide(it.categories.first(), it) }
     val onTop = if (!TV) null else (if (inRow in rows) slide(inRow, at) else null) ?: rows.firstNotNullOfOrNull { slide(it, 0) }
 
     CompositionLocalProvider(LocalQuiet provides (ear.busy || ear.box)) { Box {
-        if (onTop != null) OnTop(onTop, start, broken, aside) {
+        if (onTop != null) OnTop(onTop, Modifier.onFocusChanged { if (it.hasFocus) spot = null }.startHere(start.takeIf { back == null }), broken, aside) {
             val side = logosOf(inRow)
             if (side.getOrNull(at) == onTop.channel) PlayerActivity.open(context, side, at) else play(onTop)
         }
         val sideways = LocalBringIntoViewSpec.current
         // On a television the row the remote reaches comes to the top with its heading, so that no cut-off names of the row before are left there.
         val heading = with(LocalDensity.current) { 24.dp + (23.sp * 1.3f).toDp() }
-        val upwards = with(LocalDensity.current) { heading.toPx() }.let { room -> remember(room) {
-            object : BringIntoViewSpec { override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float) = offset - room }
+        // The lower lines of the categories have no heading: there the line before goes out of sight as a whole.
+        val upwards = with(LocalDensity.current) { heading.toPx() to 12.dp.toPx() }.let { (room, gap) -> remember(room, gap) {
+            object : BringIntoViewSpec { override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float) = offset - if (deep[0]) gap else room }
         } }
         CompositionLocalProvider(LocalBringIntoViewSpec provides if (TV) upwards else sideways) { LazyVerticalGrid(
-            GridCells.Fixed(if (TV) 7 else if (bigLetters()) 3 else 4), Modifier.padding(top = if (onTop != null) ON_TOP else 0.dp),
-            contentPadding = if (onTop != null) PaddingValues(LEFT, 14.dp, RIGHT, TOP) else if (TV) PaddingValues(LEFT, TOP, RIGHT, TOP) else PaddingValues(vertical = 12.dp, horizontal = 14.dp),
+            GridCells.Fixed(if (TV) ACROSS else if (bigLetters()) 3 else 4), Modifier.padding(top = if (onTop != null) ON_TOP else 0.dp),
+            // So much room below that the last line can come to the top as well.
+            contentPadding = if (onTop != null) PaddingValues(LEFT, 14.dp, RIGHT, 140.dp) else if (TV) PaddingValues(LEFT, TOP, RIGHT, TOP) else PaddingValues(vertical = 12.dp, horizontal = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             val full: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
@@ -132,34 +145,36 @@ fun HomeScreen(open: (String) -> Unit, ear: Ear, listen: () -> Unit, aside: () -
             fun logos(name: String) = item(span = full) { CompositionLocalProvider(LocalBringIntoViewSpec provides sideways) {
                 val channels = logosOf(name)
                 LazyRow(Modifier.toTheEdge(), contentPadding = ROW_ENDS, horizontalArrangement = Arrangement.spacedBy(if (TV) 16.dp else 12.dp)) {
-                    itemsIndexed(channels, key = { _, c -> c.key }) { i, c -> PopularTile(c, Modifier.onFocusChanged { if (TV && it.hasFocus) { inRow = name; at = i } }) { PlayerActivity.open(context, channels, i) } }
+                    itemsIndexed(channels, key = { _, c -> c.key }) { i, c -> PopularTile(c, Modifier.returnHere(name, i)) { PlayerActivity.open(context, channels, i) } }
                 }
             } }
             /** The name of a row, and on a phone the way to the page with all of its channels. */
             fun heading(name: String, all: String) = item(span = full) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Words(name, 23.sp, modifier = Modifier.weight(1f))
+                    Words(name, 23.sp, modifier = Modifier.weight(1f).title())
                     if (!TV) Box(Modifier.clip(RoundedCornerShape(12.dp)).clickable { open(all) }.heightIn(min = 52.dp).padding(horizontal = 8.dp), Alignment.Center) { Words(say("See All ›", "सभी देखें ›", "सभ देखू ›"), 19.sp, Ink.soft) }
                 }
             }
             if (!TV) item(span = full) { SearchBar(search = { open(TYPING) }, ear, listen, who = { open(WHO) }, settings = { open(SETTINGS) }) }
             val offline = status == Repo.Status.OFFLINE && !Repo.online() // the list's own page can be down while the channels play
             if (loading || offline) item(span = full) {
-                Words(if (offline) say("No internet connection", "इंटरनेट नहीं है", "इंटरनेट नहि अछि") else say("Loading channels…", "चैनल आ रहे हैं…", "चैनल आबि रहल अछि…"), 20.sp, if (offline) Ink.red else Ink.soft)
+                val text = if (offline) say("No internet connection", "इंटरनेट नहीं है", "इंटरनेट नहि अछि") else say("Loading channels…", "चैनल आ रहे हैं…", "चैनल आबि रहल अछि…")
+                Announce(text)
+                Words(text, 21.sp, if (offline) Ink.red else Ink.soft)
             }
             for (name in rows) when (name) {
                 "slides" -> if (slides.isNotEmpty()) item(span = full) {
                     // Below another row it gets the room a heading would have: it has none, and the names of the row before must not show there.
-                    if (TV) CompositionLocalProvider(LocalBringIntoViewSpec provides sideways) { Box(Modifier.padding(top = if (name == rows.first()) 0.dp else heading - 12.dp)) { SlideRow(slides, onTop?.channel.takeIf { inRow == name }, broken, { inRow = name; at = it }, play) } }
+                    if (TV) CompositionLocalProvider(LocalBringIntoViewSpec provides sideways) { Box(Modifier.padding(top = if (name == rows.first()) 0.dp else heading - 12.dp)) { SlideRow(slides, onTop?.channel.takeIf { inRow == name }, broken, { Modifier.returnHere(name, it) }, play) } }
                     else Slides(slides, broken, play)
                 }
                 "mine" -> if (mine.isNotEmpty()) {
-                    item(span = full) { Words(say("My channels", "मेरे चैनल", "हमर चैनल"), 23.sp) }
+                    item(span = full) { Words(say("My channels", "मेरे चैनल", "हमर चैनल"), 23.sp, modifier = Modifier.title()) }
                     logos(name)
                 }
                 "added" -> if (added.isNotEmpty()) { heading(lookOf(OWN).label, OWN); logos(name) }
                 "again" -> if (again.isNotEmpty()) {
-                    item(span = full) { Words(say("Watch Again", "फिर देखें", "फेर देखू"), 23.sp) }
+                    item(span = full) { Words(say("Watch Again", "फिर देखें", "फेर देखू"), 23.sp, modifier = Modifier.title()) }
                     item(span = full) {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             // Without keys: they would keep the old first channel in place, and the one just watched would be hidden before it.
@@ -169,8 +184,8 @@ fun HomeScreen(open: (String) -> Unit, ear: Ear, listen: () -> Unit, aside: () -
                 }
                 "popular" -> if (popular.isNotEmpty()) { heading(say("Popular Channels", "लोकप्रिय चैनल", "लोकप्रिय चैनल"), ALL); logos(name) }
                 "categories" -> {
-                    item(span = full) { Words(say("Categories", "कैटेगरी", "कैटेगरी"), 23.sp, modifier = Modifier.padding(top = 4.dp)) }
-                    itemsIndexed(categories, key = { _, it -> it }) { i, it -> CategoryTile(lookOf(it), Modifier.startHere(start.takeIf { i == 0 && rows == listOf(name) })) { open(it) } }
+                    item(span = full) { Words(say("Categories", "कैटेगरी", "कैटेगरी"), 23.sp, modifier = Modifier.padding(top = 4.dp).title()) }
+                    itemsIndexed(categories, key = { _, it -> it }) { i, it -> CategoryTile(lookOf(it), Modifier.returnHere(name, i).startHere(start.takeIf { i == 0 && back == null && rows == listOf(name) })) { open(it) } }
                 }
             }
         } }
@@ -214,15 +229,11 @@ private fun PopularTile(c: Channel, modifier: Modifier, play: () -> Unit) = Surf
 private fun CategoryTile(look: Look, modifier: Modifier, open: () -> Unit) = Column(
     modifier.ring(20.dp).clip(RoundedCornerShape(20.dp)).clickable(onClick = open).padding(bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally,
 ) {
-    // Lit from the upper left, like a real button.
-    val paint = Brush.linearGradient(listOf(lerp(look.color, Color.White, 0.42f), look.color, lerp(look.color, Color.Black, 0.28f)))
     val size = with(LocalDensity.current) { (if (!TV && bigLetters()) 62.dp else 46.dp).toSp() } // a picture, so it only grows with its tile
     val shape = Modifier.fillMaxWidth().aspectRatio(1.05f).clip(RoundedCornerShape(20.dp))
-    if (look.picture != null) Image(painterResource(look.picture), null, shape, contentScale = ContentScale.Crop)
-    else Box(shape.background(paint).drawBehind {
-        drawCircle(Color.White.copy(alpha = 0.16f), radius = this.size.width * 0.62f, center = Offset(this.size.width * 0.12f, 0f))
-    }, Alignment.Center) {
-        Text(look.icon, Modifier.clearAndSetSemantics { }, style = TextStyle(fontSize = size, shadow = Shadow(Color(0x73000000), Offset(0f, 5f), 12f)))
+    if (look.picture != null) Image(painterResource(look.picture), null, shape.glassTile(null, 20.dp), contentScale = ContentScale.Crop)
+    else Box(shape.glassTile(look.color, 20.dp), Alignment.Center) {
+        Text(look.icon, Modifier.clearAndSetSemantics { }, style = TextStyle(fontSize = size, shadow = Shadow(Color(0x59000000), Offset(0f, 6f), 16f)))
     }
     // Long names such as "Parliament" shrink a little instead of breaking. Only the width may shrink them: Hindi letters are taller than any fixed height.
     Text(look.label, Modifier.padding(top = 6.dp).heightIn(min = with(LocalDensity.current) { (17.sp * 1.65f).toDp() }).wrapContentHeight(), Ink.text, autoSize = TextAutoSize.StepBased(11.sp, 17.sp, 0.5.sp), fontWeight = FontWeight.Bold, maxLines = 1, textAlign = TextAlign.Center)
@@ -267,7 +278,7 @@ private fun Slides(slides: List<Slide>, broken: (Channel) -> Unit, play: (Slide)
             for (i in slides.indices) {
                 val here = i == pager.currentPage
                 Box(Modifier.size(if (here) 48.dp else 11.dp, 11.dp).clip(CircleShape).background(Ink.soft.copy(alpha = 0.7f)).drawBehind {
-                    if (here) drawRoundRect(ink, size = size.copy(width = size.width * gone), cornerRadius = CornerRadius(size.height / 2))
+                    if (here) drawRoundRect(ink, Offset(if (layoutDirection == LayoutDirection.Ltr) 0f else size.width * (1 - gone), 0f), size.copy(width = size.width * gone), cornerRadius = CornerRadius(size.height / 2))
                 })
             }
         }
@@ -276,14 +287,14 @@ private fun Slides(slides: List<Slide>, broken: (Channel) -> Unit, play: (Slide)
 
 /** On a television: the same channels side by side. They never move by themselves; the one the remote is on, [onTop], is the large one above them. */
 @Composable
-private fun SlideRow(slides: List<Slide>, onTop: Channel?, broken: (Channel) -> Unit, reach: (Int) -> Unit, play: (Slide) -> Unit) {
+private fun SlideRow(slides: List<Slide>, onTop: Channel?, broken: (Channel) -> Unit, place: @Composable (Int) -> Modifier, play: (Slide) -> Unit) {
     val on = slides.indexOfFirst { it.channel == onTop }
     LazyRow(Modifier.toTheEdge(), contentPadding = ROW_ENDS, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         // Without keys: when a channel turns out to be dead, the next one takes its place under the remote.
         itemsIndexed(slides) { i, slide ->
             val c = slide.channel
             // A dead one leaves the row only if it comes after the one the remote is on, which would move otherwise.
-            PictureTile(c, 166.dp, Modifier.onFocusChanged { if (it.hasFocus) reach(i) }, chosen = i == on, { if (i > on) broken(it) }) { play(slide) }
+            PictureTile(c, 166.dp, place(i), chosen = i == on, { if (i > on) broken(it) }) { play(slide) }
         }
     }
 }
@@ -296,7 +307,7 @@ private fun PictureTile(c: Channel, width: Dp, modifier: Modifier = Modifier, ch
             Still(c, take = myTurn(c) && !chosen, live = false, broken, Modifier.padding(if (chosen) 4.dp else 0.dp))
         }
         // A long name shrinks a little before it is cut.
-        Text(c.name.removeSuffix(" HD"), Modifier.padding(4.dp), Ink.text, autoSize = TextAutoSize.StepBased(13.sp, 17.sp, 0.5.sp), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(c.name.removeSuffix(" HD"), Modifier.padding(4.dp), Ink.text, autoSize = TextAutoSize.StepBased(15.sp, 17.sp, 0.5.sp), letterSpacing = 0.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 
 /** Held by the tile that takes its picture: one after the other, so that little runs at once. */
@@ -332,35 +343,43 @@ private fun awake(): Boolean {
 /** How much of the television the large channel takes; the rows move below it. */
 private val ON_TOP = 244.dp
 
+/** So many categories side by side on a television. */
+private const val ACROSS = 7
+
 /**
  * On a television: the channel the remote is on, over the whole screen, and a button to watch it. Only the picture stays when the screen moves [aside] for the menu. After a moment it plays, with its sound.
  * It stops again after two minutes, so that a television left on here does not use the internet all day.
  */
 @Composable
-private fun OnTop(slide: Slide, start: Start, broken: (Channel) -> Unit, aside: () -> Dp, play: () -> Unit) {
+private fun OnTop(slide: Slide, button: Modifier, broken: (Channel) -> Unit, aside: () -> Dp, play: () -> Unit) {
     val c = slide.channel
     val awake = awake()
     var rested by remember(c.url, awake) { mutableStateOf(false) }
     LaunchedEffect(c.url, awake) { if (awake) { delay(600); rested = true; delay(120_000); rested = false } }
     val page = Ink.page
+    val (from, to) = ends()
     Box(Modifier.fillMaxWidth().aspectRatio(16 / 9f).clearAndSetSemantics { }) {
         Still(c, rested, live = rested && Options.autoPlay && !Options.dataSaver, broken, Modifier.offset { IntOffset(-aside().roundToPx(), 0) })
         // Into the colour of the page, where the words and the rows stand.
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to page, 0.22f to page.copy(alpha = 0.94f), 0.38f to page.copy(alpha = 0.72f), 0.56f to page.copy(alpha = 0f)))
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to page, 0.22f to page.copy(alpha = 0.94f), 0.38f to page.copy(alpha = 0.72f), 0.56f to page.copy(alpha = 0f), startX = from, endX = to))
             .background(Brush.verticalGradient(0.28f to page.copy(alpha = 0f), 0.47f to page.copy(alpha = 0.78f), 0.85f to page)))
     }
     Column(Modifier.padding(start = LEFT, top = TOP).width(330.dp), Arrangement.spacedBy(2.dp)) {
         LiveBadge()
         Text(c.name.removeSuffix(" HD"), color = Ink.text, autoSize = TextAutoSize.StepBased(24.sp, 46.sp, 1.sp), fontWeight = FontWeight.Bold, maxLines = 1)
-        Words(lookOf(slide.kind).label, 20.sp, bold = false, lines = 1)
-        WatchButton(Modifier.padding(top = 12.dp).startHere(start).ring(18.dp).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button, onClick = play))
+        Words(lookOf(slide.kind).label, 21.sp, bold = false, lines = 1)
+        WatchButton(Modifier.padding(top = 12.dp).then(button).ring(18.dp).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Button, onClick = play))
     }
 }
+
+/** From the side where the words are to the other one: in Urdu they are on the right. */
+@Composable
+private fun ends() = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 0f to Float.POSITIVE_INFINITY else Float.POSITIVE_INFINITY to 0f
 
 @Composable
 private fun WatchButton(modifier: Modifier = Modifier) = Row(modifier.background(Ink.accent, RoundedCornerShape(18.dp)).heightIn(min = 56.dp).padding(start = 14.dp, end = 24.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
     Icon(Icons.Filled.PlayArrow, null, Modifier.size(36.dp), tint = Color.White)
-    Words(say("Watch", "देखें", "देखू"), 22.sp, Color.White)
+    Words(say("Watch", "देखें", "देखू"), 23.sp, Color.White)
 }
 
 /** On a phone. All of it can be tapped, not only what looks like a button. */
@@ -368,11 +387,12 @@ private fun WatchButton(modifier: Modifier = Modifier) = Row(modifier.background
 private fun SlideCard(slide: Slide, modifier: Modifier, inView: Boolean, broken: (Channel) -> Unit, play: () -> Unit) =
     Box(modifier.clip(RoundedCornerShape(22.dp)).background(Ink.card).pinch { if (it) play() }.clickable { play() }) {
         Still(slide.channel, inView, live = inView && Options.autoPlay && !Options.dataSaver && !PlayerActivity.small, broken)
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xED000000), 0.55f to Color(0xCC000000), 0.92f to Color.Transparent)))
+        val (from, to) = ends()
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xED000000), 0.55f to Color(0xCC000000), 0.92f to Color.Transparent, startX = from, endX = to)))
         Column(Modifier.fillMaxHeight().fillMaxWidth(0.66f).padding(16.dp), Arrangement.spacedBy(3.dp, Alignment.Bottom)) {
             LiveBadge()
             Text(slide.channel.name, color = Color.White, autoSize = TextAutoSize.StepBased(16.sp, 30.sp, 0.5.sp), fontWeight = FontWeight.Bold, maxLines = 1)
-            Words(lookOf(slide.kind).label, 18.sp, Color.White, bold = false, lines = 1)
+            Words(lookOf(slide.kind).label, 19.sp, Color.White, bold = false, lines = 1)
             WatchButton(Modifier.padding(top = 5.dp))
         }
     }

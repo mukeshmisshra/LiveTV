@@ -28,6 +28,7 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,8 +42,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -81,6 +85,13 @@ fun bestChannels(): List<Channel> {
 fun Words(text: String, size: TextUnit, color: Color = Ink.text, bold: Boolean = true, modifier: Modifier = Modifier, lines: Int = Int.MAX_VALUE, align: TextAlign? = null) =
     Text(text, modifier, color, fontSize = size, fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium, maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = align, lineHeight = size * 1.3f)
 
+/** Says [text] to those who use TalkBack, as soon as it is there. Everybody else reads it. */
+@Composable
+fun Announce(text: String?) { val view = LocalView.current; LaunchedEffect(text) { if (text != null) view.announceForAccessibility(text) } }
+
+/** With TalkBack people go from one of these to the next. */
+fun Modifier.title() = semantics { heading() }
+
 private val EXAMPLES = listOf(Triple("Play Aaj Tak", "आज तक चलाओ", "आज तक चलाउ"), Triple("Play bhajan", "भजन चलाओ", "भजन चलाउ"), Triple("Show news", "न्यूज़ दिखाओ", "समाचार देखाउ"))
 
 @Composable
@@ -90,8 +101,9 @@ fun VoiceScreen(missed: String?, ear: Ear, listen: () -> Unit, choose: (String) 
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         val said = ear.says
+        if (said == null && missed != null) Announce(say("\"{0}\" not found", "\"{0}\" नहीं मिला", "\"{0}\" नहि भेटल", missed))
         val size = if (TV) 130.dp else 190.dp // so that everything fits on a television
-        Words(if (said != null) said else if (missed != null) say("\"{0}\" not found", "\"{0}\" नहीं मिला", "\"{0}\" नहि भेटल", missed) else say("Say a channel name", "चैनल का नाम बोलें", "चैनलक नाम बाजू"), 29.sp,
+        Words(if (said != null) said else if (missed != null) say("\"{0}\" not found", "\"{0}\" नहीं मिला", "\"{0}\" नहि भेटल", missed) else say("Say a channel name", "चैनल का नाम बोलें", "चैनलक नाम बाजू"), 30.sp,
             if (ear.live) Ink.red else if (missed != null && said == null) Ink.red else Ink.text, align = TextAlign.Center, modifier = Modifier.padding(top = 10.dp))
         Surface(onClick = listen, shape = CircleShape, color = Ink.accent, modifier = Modifier.startHere(remember { Start() }).ring(size / 2).rings(ear, size / 2, 22.dp).size(size)) {
             Box(contentAlignment = Alignment.Center) {
@@ -107,7 +119,7 @@ fun VoiceScreen(missed: String?, ear: Ear, listen: () -> Unit, choose: (String) 
 
 @Composable
 fun BigButton(label: String, color: Color, ink: Color = Color.White, border: BorderStroke? = null, enabled: Boolean = true, modifier: Modifier = Modifier, tap: () -> Unit) =
-    Surface(onClick = tap, enabled = enabled, shape = RoundedCornerShape(18.dp), color = color, border = border, modifier = modifier.ring(18.dp).fillMaxWidth()) {
+    Surface(onClick = tap, enabled = enabled, shape = RoundedCornerShape(18.dp), color = color, border = border ?: if (color == Ink.card || color == Ink.page) BorderStroke(1.5.dp, Ink.edge) else null, modifier = modifier.ring(18.dp).fillMaxWidth()) {
         Box(Modifier.heightIn(min = 68.dp).padding(horizontal = 16.dp, vertical = 10.dp), contentAlignment = Alignment.Center) { Words(label, 23.sp, ink, align = TextAlign.Center) }
     }
 
@@ -136,10 +148,10 @@ fun TopBar(title: String, back: () -> Unit) = Row(Modifier.fillMaxWidth().paddin
     if (!TV) Surface(onClick = back, shape = RoundedCornerShape(18.dp), color = Ink.card) {
         Row(Modifier.heightIn(min = 60.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.ic_back), null, Modifier.size(32.dp), tint = Ink.text)
-            Words(say("Back", "पीछे", "पाछाँ"), 20.sp, modifier = Modifier.padding(start = 4.dp))
+            Words(say("Back", "पीछे", "पाछाँ"), 21.sp, modifier = Modifier.padding(start = 4.dp))
         }
     }
-    Text(title, Modifier.padding(start = if (TV) 0.dp else 14.dp), Ink.text, autoSize = TextAutoSize.StepBased(18.sp, 27.sp, 0.5.sp), fontWeight = FontWeight.Bold, maxLines = 1)
+    Text(title, Modifier.padding(start = if (TV) 0.dp else 14.dp).title(), Ink.text, autoSize = TextAutoSize.StepBased(18.sp, 27.sp, 0.5.sp), fontWeight = FontWeight.Bold, maxLines = 1)
 }
 
 /** Buttons for the kinds of channel on top, the channels below. Also shows what was found by typing. */
@@ -158,7 +170,7 @@ fun ListScreen(what: String, choose: (String) -> Unit, back: () -> Unit, ear: Ea
             val focus = remember { FocusRequester() }
             val remote = LocalFocusManager.current
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(start = LEFT, end = RIGHT).focusRequester(focus).remoteLeaves(query.isEmpty()), singleLine = true,
-                textStyle = TextStyle(fontSize = 25.sp, fontWeight = FontWeight.Bold, color = Ink.text), placeholder = { Words(ear.says ?: say("Channel name", "चैनल का नाम", "चैनलक नाम"), 23.sp, Ink.soft, bold = false) },
+                textStyle = TextStyle(fontSize = 27.sp, fontWeight = FontWeight.Bold, color = Ink.text), placeholder = { Words(ear.says ?: say("Channel name", "चैनल का नाम", "चैनलक नाम"), 23.sp, Ink.soft, bold = false) },
                 trailingIcon = { Microphone(ear, listen) }, shape = RoundedCornerShape(18.dp), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, autoCorrectEnabled = false), keyboardActions = KeyboardActions { keyboard?.hide(); if (TV) remote.moveFocus(FocusDirection.Down) },
                 colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Ink.card, unfocusedContainerColor = Ink.card, unfocusedBorderColor = Ink.soft, focusedBorderColor = Ink.soft, cursorColor = Ink.text))
             LaunchedEffect(Unit) { if (query.isEmpty()) focus.requestFocus() }
@@ -190,7 +202,8 @@ fun Parts(what: String, elsewhere: Map<String, List<Channel>>, part: String?, ch
 /** Nothing has the name that was typed: two ways to go on. */
 @Composable
 private fun NotFound(speak: () -> Unit, all: () -> Unit) = Column(Modifier.verticalScroll(rememberScrollState()).padding(start = LEFT, top = 16.dp, end = RIGHT, bottom = TOP), Arrangement.spacedBy(12.dp)) {
-    Words(say("No channel with this name", "इस नाम का चैनल नहीं मिला", "एहि नामक चैनल नहि भेटल"), 22.sp, modifier = Modifier.padding(start = 6.dp))
+    Announce(say("No channel with this name", "इस नाम का चैनल नहीं मिला", "एहि नामक चैनल नहि भेटल"))
+    Words(say("No channel with this name", "इस नाम का चैनल नहीं मिला", "एहि नामक चैनल नहि भेटल"), 23.sp, modifier = Modifier.padding(start = 6.dp))
     BigButton(say("Say the name", "बोलकर खोजें", "बाजि कऽ खोजू"), Ink.button, tap = speak)
     BigButton(say("See all channels", "सभी चैनल देखें", "सभ चैनल देखू"), Ink.card, Ink.text, tap = all)
 }
@@ -218,24 +231,26 @@ fun pick(what: String, part: String?, query: String, best: List<Channel>, elsewh
         fun search(text: String) = Search.everywhere(best, elsewhere, text, spoken = false) { Health.works(it) == false }.distinctBy { it.key }.distinctBy { it.url }.take(MOST_FOUND)
         search(query).ifEmpty { search(Voice.name(query)) }
     }
-    ALL -> best
+    ALL -> Showcase.knownFirst(best, Health::rank)
     in elsewhere -> Catalog.best(elsewhere.getValue(what), Health::rank).filter { part == null || if (what == WORLD) Countries.of(it) == part else part in it.categories }
-    else -> best.filter { what in it.categories }
+    else -> Showcase.knownFirst(best.filter { what in it.categories }, Health::rank)
 }
 
 private fun countryName(code: String) = Countries.name(code, say("en", "hi", "hi"))
 
 /** A row of buttons, of which one is chosen. */
 @Composable
-fun <T> Chips(options: List<T>, chosen: T, label: (T) -> String, choose: (T) -> Unit) =
-    LazyRow(Modifier.selectableGroup(), rememberLazyListState(options.indexOf(chosen).coerceAtLeast(0)), PaddingValues(start = LEFT, end = RIGHT), horizontalArrangement = Arrangement.spacedBy(if (TV) 14.dp else 10.dp)) {
+fun <T> Chips(options: List<T>, chosen: T, label: (T) -> String, choose: (T) -> Unit) {
+    val place = remember { FocusRequester() }
+    LazyRow(Modifier.enterAt(place, true).selectableGroup(), rememberLazyListState(options.indexOf(chosen).coerceAtLeast(0)), PaddingValues(start = LEFT, end = RIGHT), horizontalArrangement = Arrangement.spacedBy(if (TV) 14.dp else 10.dp)) {
         items(options, key = { it ?: "" }) { option ->
             val on = option == chosen
-            Box(Modifier.ring(18.dp).clip(RoundedCornerShape(18.dp)).background(if (on) Ink.picked else Ink.card).selectable(on, role = Role.Tab) { choose(option) }.heightIn(min = 54.dp).padding(horizontal = 20.dp), Alignment.Center) {
+            Box((if (on) Modifier.focusRequester(place) else Modifier).ring(18.dp).clip(RoundedCornerShape(18.dp)).background(if (on) Ink.picked else Ink.card).then(if (on) Modifier else Modifier.edge(18.dp)).selectable(on, role = Role.Tab) { choose(option) }.heightIn(min = 54.dp).padding(horizontal = 20.dp), Alignment.Center) {
                 Words(label(option), 19.sp, if (on) Color.White else Ink.text)
             }
         }
     }
+}
 
 /** What is on this channel; also its country, or among search results its language, unless it is a Hindi one. */
 private fun about(c: Channel, searching: Boolean): String {
@@ -252,7 +267,7 @@ private fun ChannelRow(c: Channel, lastWatched: Boolean, searching: Boolean, mod
         Row(Modifier.fillMaxWidth().heightIn(min = if (TV) 108.dp else 100.dp).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Logo(c, Modifier.size(84.dp, 66.dp))
             Column(Modifier.weight(1f).padding(start = 14.dp), Arrangement.spacedBy(2.dp)) {
-                Words(c.name, 22.sp, lines = 3)
+                Words(c.name, 23.sp, lines = 3)
                 val about = when {
                     !c.url.startsWith("http") -> say("Needs the VLC app", "VLC ऐप चाहिए", "VLC ऐप चाही")
                     works == false -> say("May be off air now", "अभी बंद हो सकता है", "एखन बंद भऽ सकैत अछि")
@@ -260,11 +275,7 @@ private fun ChannelRow(c: Channel, lastWatched: Boolean, searching: Boolean, mod
                     "Geo-blocked" in c.notes -> say("May not play in India", "भारत में शायद न चले", "भारत मे साइत नहि चलत")
                     else -> about(c, searching)
                 }
-                // Below the name, which needs the whole width.
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (works == true) LiveBadge()
-                    Words(about, 18.sp, if (works == false) Ink.red else Ink.soft, bold = false, lines = 1)
-                }
+                Words(about, 19.sp, if (works == false) Ink.red else Ink.soft, bold = false, lines = 1)
             }
         }
     }
@@ -286,7 +297,7 @@ private fun look(logo: String, picture: Drawable) {
 /** The channel's logo on white, since most logos are drawn for a light background, or on dark when it is white itself; its first letters until it arrives. */
 @Composable
 fun Logo(c: Channel, modifier: Modifier) = Box(modifier.clip(RoundedCornerShape(12.dp)).background(if (paleLogos[c.logo] == true) Ink.button else Color.White), contentAlignment = Alignment.Center) {
-    val letters: @Composable () -> Unit = { Box(contentAlignment = Alignment.Center) { Words(c.name.filter { it.isLetterOrDigit() }.take(2).uppercase(), 25.sp, if (paleLogos[c.logo] == true) Color.White else Ink.button) } }
+    val letters: @Composable () -> Unit = { Box(contentAlignment = Alignment.Center) { Words(c.name.filter { it.isLetterOrDigit() }.take(2).uppercase(), 27.sp, if (paleLogos[c.logo] == true) Color.White else Ink.button) } }
     if (c.logo == null) letters()
     else SubcomposeAsyncImage(
         ImageRequest.Builder(LocalContext.current).data(c.logo).allowHardware(false).build(), null, Modifier.fillMaxSize().padding(6.dp), // its pixels are looked at

@@ -55,4 +55,8 @@ object Showcase {
     /** The well-known channels that work. */
     fun popular(best: List<Channel>, rank: (Channel) -> Int): List<Channel> =
         POPULAR.mapNotNull { key -> best.find { it.key == key && rank(it) < 2 } }
+
+    /** The same channels with the well-known ones that work in front. */
+    fun knownFirst(channels: List<Channel>, rank: (Channel) -> Int): List<Channel> = (POPULAR + SLIDES.flatMap { it.second }).distinct()
+        .mapNotNull { key -> channels.find { it.key == key && rank(it) < 2 } }.let { it + (channels - it.toSet()) }
 }

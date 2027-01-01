@@ -12,14 +12,18 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -54,6 +58,29 @@ fun Modifier.glass(behind: Behind?, corner: Dp = 44.dp, color: Color? = null): M
             if (behind.frame >= 0) pane.record { translate(-at.x, -at.y) { drawLayer(behind.layer) } } // anew for every frame of the video
             drawLayer(pane)
         }
+    }
+}
+
+/** A tile of coloured glass: light falls in at the top, gathers at the bottom and runs along the rim. Without a [color] only that light, over a picture. Plain gradients, so it is the same on every phone. */
+fun Modifier.glassTile(color: Color?, corner: Dp) = drawWithCache {
+    val (w, h) = size
+    // A little of what is behind shines through.
+    val body = color?.let { Brush.verticalGradient(0f to lerp(it, Color.White, 0.16f).copy(alpha = 0.95f), 0.5f to it.copy(alpha = 0.92f), 1f to lerp(it, Color.Black, 0.18f).copy(alpha = 0.95f)) }
+    val gathered = Brush.radialGradient(listOf((color?.let { lerp(it, Color.White, 0.5f) } ?: Color.White).copy(alpha = if (color == null) 0.2f else 0.85f), Color.Transparent), Offset(w * 0.6f, h * 1.15f), w * 0.7f)
+    val fallen = Brush.radialGradient(listOf(Color.White.copy(alpha = 0.3f), Color.Transparent), Offset(w * 0.12f, -h * 0.12f), w * 0.72f)
+    val rim = Brush.linearGradient(0f to Color.White.copy(alpha = 0.95f), 0.32f to Color.White.copy(alpha = 0.34f), 0.62f to Color.White.copy(alpha = 0.14f), 1f to Color.White.copy(alpha = 0.75f))
+    val line = 1.2.dp.toPx()
+    onDrawWithContent {
+        if (body == null) drawContent() else drawRect(body)
+        drawRect(gathered)
+        drawRect(fallen)
+        // The bright rim, and its light fading away into the glass.
+        for (i in 0..6) {
+            val inset = line * (i + 0.5f)
+            val far = 1 - i / 7f
+            drawRoundRect(rim, Offset(inset, inset), Size(w - 2 * inset, h - 2 * inset), CornerRadius(corner.toPx() - inset), if (i == 0) 1f else 0.34f * far * far, Stroke(line))
+        }
+        if (body != null) drawContent()
     }
 }
 

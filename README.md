@@ -22,7 +22,7 @@ Get the latest APK from [Releases](../../releases/latest) and open it on the pho
 - **Made for older eyes and hands**: large letters and buttons, strong contrast, light and dark.
 - **Player**: large glass buttons over the running picture for pause, full screen, and the previous and next channel by name (clear glass from Android 13 on, plain see-through buttons before).
 - **App language**: English, हिंदी, मैथिली, বাংলা, मराठी, తెలుగు, தமிழ், ગુજરાતી, اردو, ಕನ್ನಡ.
-- **Settings**: letter size, auto play, data saver, video quality, picture size, and a timer that stops the TV when nobody touches the screen or the remote.
+- **Settings** in four short parts: letter size, auto play, data saver, video quality, picture size, and a timer that stops the TV when nobody touches the screen or the remote.
 - **Your own home screen and channels**: choose which rows the home screen shows and in which order, keep your own channels in a row of their own, hide others, and add any M3U list by its link. What you add comes below the categories until you move it up. The link stays on your device.
 - **Profiles**: up to 5 people on one phone or television, each with a name, a short number and an emoji or a photo. Each has their own channels, home screen, Watch Again, language and letter size. Without an account: they stay on that device.
 - **Small window and only sound** (phones, Android 8 and newer): the channel goes on in a corner while you use another app, and, if you turn it on in Settings, its sound goes on when the screen is off.

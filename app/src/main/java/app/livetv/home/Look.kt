@@ -1,15 +1,27 @@
 package app.livetv.home
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.ripple.RippleAlpha
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RippleConfiguration
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 
 /** High-contrast colours for older eyes: every text colour is at least 4.5:1 on [page] and [card]. What is chosen is [chosen], or white on [picked]. */
 class Palette(
@@ -17,7 +29,12 @@ class Palette(
 ) {
     val accent = Color(0xFFDB1F2C) // behind white text; red is for what is live, for the microphone and for news of an update
     val button = Color(0xFF24364F) // behind white text
+    /** Around a button in the colour of the page or of a card: in the light colours the two are nearly the same. */
+    val edge = if (page.luminance() > 0.5f) Color(0xFF7C8AA0) else Color.Transparent
 }
+
+@Composable
+fun Modifier.edge(corner: Dp) = border(1.5.dp, Ink.edge, RoundedCornerShape(corner))
 
 private val Light = Palette(
     page = Color(0xFFF1F3F8), card = Color.White, bar = Color.White, text = Color(0xFF0F1B2D), soft = Color(0xFF44546A),
@@ -32,14 +49,18 @@ val Ink: Palette @Composable get() = LocalInk.current
 
 private val LETTERS = listOf(1f, 1.15f, 1.3f)
 
-/** Light or dark, whichever the phone is set to; it changes along with the phone. */
+/** Light or dark, whichever the phone is set to; it changes along with the phone. Letters have one of seven sizes: 15, 17, 19, 21, 23, 27 and 30 sp. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LiveTvTheme(content: @Composable () -> Unit) {
     val ink = if (isSystemInDarkTheme()) Dark else Light
     val colors = if (ink === Dark) darkColorScheme() else lightColorScheme()
     val density = LocalDensity.current
     val letters = Density(density.density, density.fontScale * LETTERS[Options.textSize])
-    CompositionLocalProvider(LocalInk provides ink, LocalDensity provides letters) {
+    val side = if (Languages.CODES[Options.language] == "ur") LayoutDirection.Rtl else LayoutDirection.Ltr
+    // Where the remote is gets a little lighter in the dark. Otherwise Android makes it dimmer than the things around it.
+    val touch = if (TV) RippleConfiguration(Color.White, RippleAlpha(0.1f, if (ink === Dark) 0.1f else 0f, 0.1f, 0.1f)) else RippleConfiguration()
+    CompositionLocalProvider(LocalInk provides ink, LocalDensity provides letters, LocalLayoutDirection provides side, LocalRippleConfiguration provides touch) {
         MaterialTheme(colors.copy(primary = ink.chosen, background = ink.page, surface = ink.card, onBackground = ink.text, onSurface = ink.text), content = content)
     }
 }

@@ -30,6 +30,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
@@ -162,18 +164,19 @@ fun Faces(start: Start?, tap: (Profile) -> Unit) {
     val inRow = if (TV) Profile.MOST else 3
     val gap = Arrangement.spacedBy(if (TV) 20.dp else 8.dp)
     val now = Profiles.now
-    Column(Modifier.fillMaxWidth().selectableGroup(), gap) {
+    val place = remember { FocusRequester() }
+    Column(Modifier.fillMaxWidth().enterAt(place, now != null).selectableGroup(), gap) {
         for (row in Profiles.all.chunked(inRow)) Row(Modifier.fillMaxWidth(), gap) {
             for (p in row) {
                 val on = p == now
                 Column(
-                    Modifier.weight(1f).startHere(start.takeIf { on }).ring(18.dp).clip(RoundedCornerShape(18.dp)).background(if (on) Ink.picked else Ink.page)
+                    Modifier.weight(1f).then(if (on) Modifier.focusRequester(place) else Modifier.edge(18.dp)).startHere(start.takeIf { on }).ring(18.dp).clip(RoundedCornerShape(18.dp)).background(if (on) Ink.picked else Ink.page)
                         .selectable(on, role = Role.RadioButton) { tap(p) }.padding(horizontal = 6.dp, vertical = 10.dp),
                     Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally,
                 ) {
                     Face(p.face, p.color, 64.dp)
-                    Text(p.name, color = if (on) Color.White else Ink.text, autoSize = TextAutoSize.StepBased(13.sp, 20.sp, 0.5.sp), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Words("ID ${p.id}", 14.sp, if (on) Color.White else Ink.soft, bold = false, lines = 1)
+                    Text(p.name, color = if (on) Color.White else Ink.text, autoSize = TextAutoSize.StepBased(13.sp, 21.sp, 0.5.sp), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Words("ID ${p.id}", 15.sp, if (on) Color.White else Ink.soft, bold = false, lines = 1)
                 }
             }
             repeat(inRow - row.size) { Spacer(Modifier.weight(1f)) }
@@ -220,12 +223,13 @@ fun ProfileScreen(old: Profile?, back: () -> Unit) = Column(Modifier.fillMaxSize
     val pick = rememberLauncherForActivityResult(PickVisualMedia()) { if (it != null) scope.launch { Profiles.photo(context, it).let { new -> broken = new == null; if (new != null) face = new } } }
     val color = old?.color ?: remember { Profile.freeColor(Profiles.all) }
 
+    Announce(if (missing) say("Write a name", "नाम लिखें", "नाम लिखू") else if (broken) say("This photo does not open", "यह फ़ोटो नहीं खुल रही", "ई फोटो नहि खुजि रहल अछि") else null)
     Column(Modifier.weight(1f).verticalScroll(scroll).padding(start = LEFT, end = RIGHT, bottom = 12.dp), Arrangement.spacedBy(12.dp)) {
         Card(say("Name", "नाम", "नाम"), if (Profiles.all.isEmpty()) say("What you have so far goes into this profile", "अब तक का सब कुछ इसी प्रोफ़ाइल में रहेगा", "एखन धरिक सभ किछु एही प्रोफाइल मे रहत") else null) {
             Row(Modifier, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                 Face(face, color, 72.dp)
-                OutlinedTextField(name, { name = it.take(Profile.LONGEST); missing = false }, Modifier.weight(1f).remoteLeaves(name.isEmpty()), singleLine = true, textStyle = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink.text),
-                    placeholder = { Words(say("Write a name", "नाम लिखें", "नाम लिखू"), 20.sp, if (missing) Ink.red else Ink.soft, bold = missing, lines = 1) }, isError = missing, shape = RoundedCornerShape(18.dp),
+                OutlinedTextField(name, { name = it.take(Profile.LONGEST); missing = false }, Modifier.weight(1f).remoteLeaves(name.isEmpty()), singleLine = true, textStyle = TextStyle(fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Ink.text),
+                    placeholder = { Words(say("Write a name", "नाम लिखें", "नाम लिखू"), 21.sp, if (missing) Ink.red else Ink.soft, bold = missing, lines = 1) }, isError = missing, shape = RoundedCornerShape(18.dp),
                     keyboardOptions = KeyboardOptions(KeyboardCapitalization.Words, autoCorrectEnabled = false, imeAction = ImeAction.Done), keyboardActions = KeyboardActions { keyboard?.hide() },
                     colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Ink.soft, focusedBorderColor = Ink.chosen, errorBorderColor = Ink.red, cursorColor = Ink.text))
             }
@@ -243,7 +247,7 @@ fun ProfileScreen(old: Profile?, back: () -> Unit) = Column(Modifier.fillMaxSize
             Column(Modifier.selectableGroup(), Arrangement.spacedBy(8.dp)) {
                 val inRow = if (TV) 10 else 6
                 for (row in EMOJIS.chunked(inRow)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (it in row) Box(Modifier.weight(1f).ring(14.dp).clip(RoundedCornerShape(14.dp)).background(if (it == face) Ink.picked else Ink.page).selectable(it == face, role = Role.RadioButton) { face = it; broken = false }.height(52.dp), Alignment.Center) {
+                    for (it in row) Box(Modifier.weight(1f).ring(14.dp).clip(RoundedCornerShape(14.dp)).background(if (it == face) Ink.picked else Ink.page).then(if (it == face) Modifier else Modifier.edge(14.dp)).selectable(it == face, role = Role.RadioButton) { face = it; broken = false }.height(52.dp), Alignment.Center) {
                         Text(it, fontSize = with(LocalDensity.current) { 30.dp.toSp() })
                     }
                     repeat(inRow - row.size) { Spacer(Modifier.weight(1f)) }

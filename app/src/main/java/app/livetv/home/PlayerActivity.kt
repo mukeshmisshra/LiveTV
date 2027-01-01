@@ -37,14 +37,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -397,10 +400,11 @@ class PlayerActivity : ComponentActivity(), Player.Listener {
             CircularProgressIndicator(Modifier.size(64.dp), color = Color.White, strokeWidth = 6.dp)
             val starting = say("Starting…", "शुरू हो रहा है…", "शुरू भऽ रहल अछि…")
             Label(if (TV) "$name\n$starting" else starting, 23, Modifier.padding(top = 12.dp))
-            if (!TV) Words(say("Tap the screen to see the buttons again", "बटन दोबारा देखने के लिए स्क्रीन छुएँ", "बटन फेर देखबाक लेल स्क्रीन छुबू"), 18.sp, SOFT, bold = false)
+            if (!TV) Words(say("Tap the screen to see the buttons again", "बटन दोबारा देखने के लिए स्क्रीन छुएँ", "बटन फेर देखबाक लेल स्क्रीन छुबू"), 19.sp, SOFT, bold = false)
         }
-        if (!controls) note?.let { Label(it, 26, Modifier.align(Alignment.Center).then(pane).padding(horizontal = 24.dp, vertical = 14.dp)) }
+        if (!controls) note?.let { Label(it, 27, Modifier.align(Alignment.Center).then(pane).padding(horizontal = 24.dp, vertical = 14.dp)) }
         val text = problem
+        Announce(text)
         if (TV) {
             if (text != null) Problem(text, Modifier.padding(top = 27.dp, bottom = 140.dp))
             if (controls) Panel(Modifier.align(Alignment.BottomCenter))
@@ -410,7 +414,7 @@ class PlayerActivity : ComponentActivity(), Player.Listener {
             if (controls) {
                 Top(behind, Modifier.align(Alignment.TopCenter))
                 if (text == null && !loading) Big(if (paused) say("Play", "चलाएँ", "चलाउ") else say("Pause", "रोकें", "रोकू"), if (paused) GREEN else null,
-                    Modifier.align(Alignment.Center).heightIn(min = 88.dp), if (paused) R.drawable.ic_play else R.drawable.ic_pause, size = 28, behind = behind) { pause() }
+                    Modifier.align(Alignment.Center).heightIn(min = 88.dp), if (paused) R.drawable.ic_play else R.drawable.ic_pause, size = 30, behind = behind) { pause() }
                 Bottom(behind, Modifier.align(Alignment.BottomCenter))
             }
         }
@@ -419,9 +423,9 @@ class PlayerActivity : ComponentActivity(), Player.Listener {
     /** What happened, and the way on. */
     @Composable
     private fun Problem(text: String, room: Modifier) = Column(Modifier.fillMaxSize().background(Color(0xE60F1B2D)).then(room), Arrangement.Center, Alignment.CenterHorizontally) {
-        Label(text, 26)
+        Label(text, 27)
         val next = queue[near(1)].name
-        if (seconds > 0) Label(say(if (seconds == 1) "{0} starts in {1} second" else "{0} starts in {1} seconds", "{1} सेकंड में {0} चलेगा", "{1} सेकंड मे {0} चलत", next, seconds), 20)
+        if (seconds > 0) Label(say(if (seconds == 1) "{0} starts in {1} second" else "{0} starts in {1} seconds", "{1} सेकंड में {0} चलेगा", "{1} सेकंड मे {0} चलत", next, seconds), 21)
         Row(Modifier.padding(top = 14.dp), Arrangement.spacedBy(14.dp)) {
             Big(if (asleep) say("Keep watching", "देखते रहें", "देखैत रहू") else say("Try again", "फिर कोशिश करें", "फेर कोशिश करू"), GREEN, Modifier.startHere(remember { Start() })) { skipped = 0; play() }
             if (vlc && !asleep) Big(say("Play in VLC", "VLC में चलाएँ", "VLC मे चलाउ"), Color(0xFF8A4B00)) { openInVlc() }
@@ -435,29 +439,30 @@ class PlayerActivity : ComponentActivity(), Player.Listener {
         Box(Modifier.weight(1f), Alignment.Center) {
             Row(Modifier.glass(behind).heightIn(min = 64.dp).padding(horizontal = 18.dp, vertical = 4.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                 Logo(queue[index], Modifier.size(70.dp, 48.dp))
-                Label(name, 26, Modifier.weight(1f, fill = false), lines = 1)
-                if (paused) Words(say("Paused", "रुका हुआ", "रुकल अछि"), 20.sp, SOFT) else if (!loading && problem == null) LiveBadge()
+                Label(name, 27, Modifier.weight(1f, fill = false), lines = 1)
+                if (paused) Words(say("Paused", "रुका हुआ", "रुकल अछि"), 21.sp, SOFT) else if (!loading && problem == null) LiveBadge()
             }
         }
         Big(say("Home", "होम", "होम"), icon = R.drawable.ic_home, behind = behind) { leaving = true; tell(); MainActivity.home(this@PlayerActivity) }
     }
 
     /** On a phone: the channels beside this one by name, and the size of the picture, for those who do not know that two fingers do it too. */
+    // Left to right in every language: the arrows on the buttons point to these sides.
     @Composable
-    private fun Bottom(behind: Behind?, modifier: Modifier) = Row(modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally)) {
+    private fun Bottom(behind: Behind?, modifier: Modifier) = CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { Row(modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp).height(IntrinsicSize.Min), Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally)) {
         val others = queue.size > 1
         if (others) Big(say("Previous", "पिछला", "पछिला"), modifier = Modifier.weight(1f), icon = R.drawable.ic_previous, below = queue[near(-1)].name, behind = behind) { skipped = 0; go(-1) }
         if (problem == null) Big(if (Options.fill) say("Normal size", "सामान्य आकार", "सामान्य आकार") else say("Full screen", "पूरी स्क्रीन", "पूरा स्क्रीन"),
             modifier = Modifier.fillMaxHeight(), icon = if (Options.fill) R.drawable.ic_normal else R.drawable.ic_full, behind = behind) { fillScreen(!Options.fill); showControls(true, 10_000) }
         if (others) Big(say("Next", "अगला", "अगिला"), modifier = Modifier.weight(1f), icon = R.drawable.ic_next, below = queue[near(1)].name, after = true, behind = behind) { skipped = 0; go(1) }
-    }
+    } }
 
     /** On a television: what is on, and which button of the remote does what. */
     @Composable
     private fun Panel(modifier: Modifier) = Row(modifier.fillMaxWidth().background(BAR).padding(start = 48.dp, end = 48.dp, top = 22.dp, bottom = 27.dp), Arrangement.spacedBy(28.dp), Alignment.CenterVertically) {
         Logo(queue[index], Modifier.size(116.dp, 80.dp))
         Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
-            if (paused) Words(say("Paused", "रुका हुआ", "रुकल अछि"), 20.sp, Color.White) else if (problem == null) LiveBadge()
+            if (paused) Words(say("Paused", "रुका हुआ", "रुकल अछि"), 21.sp, Color.White) else if (problem == null) LiveBadge()
             Words(name, 30.sp, Color.White, lines = 2)
         }
         Hint({ Sign("▲\n▼") }, say("Change\nchannel", "चैनल\nबदलें", "चैनल\nबदलू"))
@@ -468,7 +473,7 @@ class PlayerActivity : ComponentActivity(), Player.Listener {
     @Composable
     private fun Hint(button: @Composable () -> Unit, does: String) = Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(56.dp).border(3.dp, Color.White, CircleShape), Alignment.Center) { button() }
-        Words(does, 20.sp, Color.White)
+        Words(does, 21.sp, Color.White)
     }
 
     @Composable

@@ -26,11 +26,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
@@ -84,6 +87,8 @@ const val ALL = "*all"
 const val TYPING = "*typing"
 const val SETTINGS = "*settings"
 const val WHO = "*who"
+private const val VOICE = "*voice"
+private const val HOME_SCREEN = "*home"
 
 /** Asks the window itself: Android makes the app smaller for the keyboard and does not tell Compose about it. */
 @Composable
@@ -132,6 +137,11 @@ fun LiveTv(homeTaps: Int) {
 
     BackHandler(enabled = list != null || voice || ear.busy) { if (ear.busy) ear.stop() else if (list != null) go(null) else voice = false }
 
+    // The home screen stays where it was while another one is open. Its own button starts it at the top again.
+    val kept = rememberSaveableStateHolder()
+    val rows = remember { Rows() }
+    fun top() { kept.removeState(HOME_SCREEN); voice = false; go(null) }
+
     val screen: @Composable (aside: () -> Dp) -> Unit = { aside ->
         val open = list
         when {
@@ -139,12 +149,13 @@ fun LiveTv(homeTaps: Int) {
             open == WHO -> WhoScreen(back = { go(null) })
             open != null -> ListScreen(open, choose = { go(it) }, back = { go(null) }, ear, listen = ::listen)
             voice -> VoiceScreen(missed, ear, listen = ::listen, choose = { ear.stop(); play(listOf(it)) }, type = { go(TYPING) })
-            else -> HomeScreen(open = { go(it) }, ear, listen = ::listen, aside)
+            else -> kept.SaveableStateProvider(HOME_SCREEN) { HomeScreen(open = { go(it) }, ear, listen = ::listen, aside, rows) }
         }
     }
     val home = say("Home", "होम", "होम"); val speak = say("Voice Search", "बोलकर खोजें", "बाजि कऽ खोजू")
     Box {
-        if (TV) Box(Modifier.fillMaxSize().background(Ink.page)) {
+        val place = remember { FocusRequester() } // the button of the menu for what is open
+        if (TV) Box(Modifier.fillMaxSize().neverLost(place).background(Ink.page)) {
             // In sight when the app opens. It makes room as soon as someone goes on in the screen, and comes back when the remote goes to the left.
             var menu by remember { mutableStateOf(true) }
             var inMenu by remember { mutableStateOf(false) }
@@ -154,21 +165,23 @@ fun LiveTv(homeTaps: Int) {
                 Modifier.fillMaxHeight().offset { IntOffset((MENU.toPx() * (out - 1)).roundToInt(), 0) }.width(MENU).background(Ink.bar)
                     .onFocusChanged { if (it.hasFocus) menu = true else if (inMenu) menu = false; inMenu = it.hasFocus }
                     // Only from the right of it: up and down stay in the screen.
-                    .focusProperties { onEnter = { if (requestedFocusDirection == FocusDirection.Up || requestedFocusDirection == FocusDirection.Down) cancelFocusChange() } }.focusGroup()
+                    .focusProperties { onEnter = { if (requestedFocusDirection == FocusDirection.Up || requestedFocusDirection == FocusDirection.Down) cancelFocusChange() else place.requestFocus() } }.focusGroup()
                     .padding(start = 36.dp, end = 12.dp).selectableGroup(),
                 Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
             ) {
-                Profiles.now?.takeIf { Profiles.all.size > 1 }?.let { BottomButton(it.name, null, chosen = list == WHO, Modifier.fillMaxWidth(), it) { go(WHO) } }
-                BottomButton(home, painterResource(R.drawable.ic_home), chosen = !voice && list == null, Modifier.fillMaxWidth()) { voice = false; go(null) }
-                BottomButton(say("Search", "खोजें", "खोजू"), rememberVectorPainter(Icons.Filled.Search), chosen = list == TYPING, Modifier.fillMaxWidth()) { go(TYPING) }
-                BottomButton(speak, painterResource(R.drawable.ic_mic), chosen = voice && list == null, Modifier.fillMaxWidth()) { voice = true; list = null; listen() }
-                BottomButton(say("Settings", "सेटिंग", "सेटिंग"), rememberVectorPainter(Icons.Filled.Settings), chosen = list == SETTINGS, Modifier.fillMaxWidth()) { go(SETTINGS) }
+                val open = list ?: if (voice) VOICE else null
+                fun size(name: String) = Modifier.fillMaxWidth().then(if (name == open) Modifier.focusRequester(place) else Modifier)
+                Profiles.now?.takeIf { Profiles.all.size > 1 }?.let { BottomButton(it.name, null, chosen = open == WHO, size(WHO), it) { go(WHO) } }
+                BottomButton(home, painterResource(R.drawable.ic_home), chosen = open == null, if (open !in listOf(WHO, TYPING, VOICE, SETTINGS)) Modifier.fillMaxWidth().focusRequester(place) else Modifier.fillMaxWidth()) { top() }
+                BottomButton(say("Search", "खोजें", "खोजू"), rememberVectorPainter(Icons.Filled.Search), chosen = open == TYPING, size(TYPING)) { go(TYPING) }
+                BottomButton(speak, painterResource(R.drawable.ic_mic), chosen = open == VOICE, size(VOICE)) { voice = true; list = null; listen() }
+                BottomButton(say("Settings", "सेटिंग", "सेटिंग"), rememberVectorPainter(Icons.Filled.Settings), chosen = open == SETTINGS, size(SETTINGS)) { go(SETTINGS) }
             }
         } else Column(Modifier.fillMaxSize().background(Ink.page)) {
             Box(Modifier.weight(1f).fillMaxWidth()) { screen { 0.dp } }
             // The only two places in the app. The microphone starts listening straight away. Away while someone types: the room is for what is found.
             if (list != TYPING || !keyboardOpen()) Row(Modifier.fillMaxWidth().background(Ink.bar).padding(horizontal = 8.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BottomButton(home, painterResource(R.drawable.ic_home), chosen = !voice, Modifier.weight(1f)) { voice = false; go(null) }
+                BottomButton(home, painterResource(R.drawable.ic_home), chosen = !voice, Modifier.weight(1f)) { top() }
                 BottomButton(speak, painterResource(R.drawable.ic_mic), chosen = voice, Modifier.weight(1f)) { voice = true; list = null; listen() }
             }
         }

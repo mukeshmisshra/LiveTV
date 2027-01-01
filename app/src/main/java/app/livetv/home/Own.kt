@@ -141,15 +141,16 @@ fun ListsScreen(back: () -> Unit) = Column(Modifier.fillMaxSize()) {
     Lines {
         item { Words(say("Type or paste the link of an M3U list", "किसी M3U लिस्ट का लिंक लिखें या पेस्ट करें", "कोनो M3U लिस्टक लिंक लिखू वा पेस्ट करू"), 19.sp, Ink.soft, bold = false) }
         item {
-            OutlinedTextField(typed, { typed = it; answer = null }, Modifier.fillMaxWidth().remoteLeaves(typed.isEmpty()), singleLine = true, textStyle = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink.text),
-                placeholder = { Words("https://", 22.sp, Ink.soft, bold = false) }, shape = RoundedCornerShape(18.dp),
+            OutlinedTextField(typed, { typed = it; answer = null }, Modifier.fillMaxWidth().remoteLeaves(typed.isEmpty()), singleLine = true, textStyle = TextStyle(fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Ink.text),
+                placeholder = { Words("https://", 23.sp, Ink.soft, bold = false) }, shape = RoundedCornerShape(18.dp),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done, autoCorrectEnabled = false), keyboardActions = KeyboardActions { if (!busy) add() },
                 colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Ink.card, unfocusedContainerColor = Ink.card, unfocusedBorderColor = Ink.soft, focusedBorderColor = Ink.chosen, cursorColor = Ink.text))
         }
         item { BigButton(say("Add", "जोड़ें", "जोड़ू"), Ink.button, modifier = Modifier.startHere(remember { Start() })) { if (!busy) add() } }
         item {
             val said = if (busy) say("Loading channels…", "चैनल आ रहे हैं…", "चैनल आबि रहल अछि…") else answer?.second
-            if (said != null) Words(said, 20.sp, if (!busy && answer?.first == false) Ink.red else Ink.text)
+            Announce(said)
+            if (said != null) Words(said, 21.sp, if (!busy && answer?.first == false) Ink.red else Ink.text)
         }
         items(Mine.lists, key = { it }) { link ->
             // Only where it comes from: links of paid lists often have the password in them.
@@ -188,6 +189,6 @@ private fun Line(name: String, about: String?, logo: Channel? = null, buttons: @
 /** One that is not [on] does nothing, but the remote can still stand on it: it may have been the one just pressed. */
 @Composable
 fun Small(label: String, modifier: Modifier, on: Boolean = true, tap: () -> Unit) =
-    Box(modifier.ring(16.dp).clip(RoundedCornerShape(16.dp)).background(Ink.page).semantics { if (!on) disabled() }.clickable(role = Role.Button) { if (on) tap() }.heightIn(min = 56.dp).padding(horizontal = 10.dp, vertical = 6.dp), Alignment.Center) {
+    Box(modifier.ring(16.dp).clip(RoundedCornerShape(16.dp)).background(Ink.page).edge(16.dp).semantics { if (!on) disabled() }.clickable(role = Role.Button) { if (on) tap() }.heightIn(min = 56.dp).padding(horizontal = 10.dp, vertical = 6.dp), Alignment.Center) {
         Text(label, color = if (on) Ink.text else Ink.soft.copy(alpha = 0.6f), autoSize = TextAutoSize.StepBased(12.sp, 19.sp, 0.5.sp), fontWeight = FontWeight.Bold, maxLines = 1, textAlign = TextAlign.Center)
     }

@@ -5,12 +5,14 @@ import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.view.KeyEvent
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
@@ -19,6 +21,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -26,10 +29,14 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -87,22 +94,37 @@ fun Modifier.ring(corner: Dp, color: Color = Ink.text): Modifier {
 fun Modifier.remoteLeaves(empty: Boolean): Modifier {
     if (!TV) return this
     val focus = LocalFocusManager.current
+    val menu = if (LocalLayoutDirection.current == LayoutDirection.Ltr) Key.DirectionLeft else Key.DirectionRight
     return onPreviewKeyEvent {
-        val to = when (it.key) { Key.DirectionUp -> FocusDirection.Up; Key.DirectionDown -> FocusDirection.Down; Key.DirectionLeft -> FocusDirection.Left.takeIf { empty }; else -> null }
+        val to = when (it.key) { Key.DirectionUp -> FocusDirection.Up; Key.DirectionDown -> FocusDirection.Down; menu -> (if (menu == Key.DirectionLeft) FocusDirection.Left else FocusDirection.Right).takeIf { empty }; else -> null }
         to != null && it.type == KeyEventType.KeyDown && focus.moveFocus(to)
     }
 }
 
-/** Puts the remote on one thing when a screen opens; only once, so that it is not pulled back there later. */
+/** Puts the remote on one thing when a screen opens; only once, so that it is not pulled back there later. Not while a pointer is used: then nothing can be stood on. */
 class Start { var done = false }
 
 @Composable
 fun Modifier.startHere(start: Start?): Modifier {
     if (!TV || start == null) return this
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { if (!start.done) { start.done = true; focus.requestFocus() } }
+    val keys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
+    LaunchedEffect(keys) { if (keys && !start.done) { start.done = true; focus.requestFocus() } }
     return focusRequester(focus)
 }
+
+/** For a whole screen: a pointer (an air mouse, or a phone used as the remote) takes the remote off everything, and then its arrows would do nothing. They go on at [place]. */
+@Composable
+fun Modifier.neverLost(place: FocusRequester): Modifier {
+    if (!TV) return this
+    var here by remember { mutableStateOf(false) }
+    val lost = !here && !opening && LocalInputModeManager.current.inputMode == InputMode.Keyboard
+    LaunchedEffect(lost) { if (lost) { delay(500); place.requestFocus() } } // a new screen needs a moment for its own first place
+    return onFocusChanged { here = it.hasFocus }
+}
+
+/** For a group of which one is [chosen]: coming from outside, the remote goes to that one, which is at [place]. */
+fun Modifier.enterAt(place: FocusRequester, chosen: Boolean) = if (!TV || !chosen) this else focusProperties { onEnter = { place.requestFocus() } }.focusGroup()
 
 /** What the buttons of the remote do while a channel is on. */
 enum class Press { NEXT, PREVIOUS, PAUSE, SHOW }

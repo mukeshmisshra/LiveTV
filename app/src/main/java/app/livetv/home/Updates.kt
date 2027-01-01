@@ -16,18 +16,20 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.zip.ZipFile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /**
  * New versions of the app itself, from its page on GitHub. Looked for when the app is opened, never in the background.
@@ -170,14 +172,16 @@ fun UpdateScreen() {
     if (step == Updates.Step.READY) LaunchedEffect(Unit) { if (allowed(context)) Updates.install(context) }
     // A dark screen would stop the download.
     val awake = if (step == Updates.Step.LOADING) Modifier.keepScreenOn() else Modifier
-    Box(awake.fillMaxSize().background(Ink.page), Alignment.Center) {
+    val place = remember { FocusRequester() }
+    Box(awake.fillMaxSize().neverLost(place).background(Ink.page), Alignment.Center) {
         Column(Modifier.widthIn(max = 720.dp).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = TOP), Arrangement.spacedBy(14.dp)) {
             Words(say("Version {0} is here", "वर्ज़न {0} आ गया है", "वर्ज़न {0} आबि गेल अछि", Updates.version), 30.sp)
-            Words(say("Update the app to go on watching.", "आगे देखने के लिए ऐप को अपडेट करें।", "आगाँ देखबाक लेल ऐप केँ अपडेट करू।"), 20.sp, Ink.soft, bold = false)
-            if (step == Updates.Step.FAILED) Words(say("It did not work. Please try again.", "अपडेट नहीं हो पाया। फिर से कोशिश करें।", "अपडेट नहि भऽ सकल। फेर सँ कोशिश करू।"), 18.sp, Ink.red, bold = false)
+            Words(say("Update the app to go on watching.", "आगे देखने के लिए ऐप को अपडेट करें।", "आगाँ देखबाक लेल ऐप केँ अपडेट करू।"), 21.sp, Ink.soft, bold = false)
+            if (step == Updates.Step.FAILED) Announce(say("It did not work. Please try again.", "अपडेट नहीं हो पाया। फिर से कोशिश करें।", "अपडेट नहि भऽ सकल। फेर सँ कोशिश करू।"))
+            if (step == Updates.Step.FAILED) Words(say("It did not work. Please try again.", "अपडेट नहीं हो पाया। फिर से कोशिश करें।", "अपडेट नहि भऽ सकल। फेर सँ कोशिश करू।"), 19.sp, Ink.red, bold = false)
             val busy = step == Updates.Step.LOADING || step == Updates.Step.CHECKING
             // Never switched off: a remote would lose its place.
-            BigButton(if (busy) say("Downloading… {0}%", "डाउनलोड हो रहा है… {0}%", "डाउनलोड भऽ रहल अछि… {0}%", Updates.percent) else say("Update", "अपडेट करें", "अपडेट करू"), if (busy) Ink.button else Ink.accent, modifier = Modifier.startHere(start)) {
+            BigButton(if (busy) say("Downloading… {0}%", "डाउनलोड हो रहा है… {0}%", "डाउनलोड भऽ रहल अछि… {0}%", Updates.percent) else say("Update", "अपडेट करें", "अपडेट करू"), if (busy) Ink.button else Ink.accent, modifier = Modifier.focusRequester(place).startHere(start)) {
                 if (step == Updates.Step.FAILED) Updates.check(context, now = true)
                 else if (step == Updates.Step.READY && allowed(context)) Updates.install(context)
                 else if (step == Updates.Step.READY) {
@@ -186,7 +190,7 @@ fun UpdateScreen() {
                     runCatching { permission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))) }.onFailure { Updates.install(context) }
                 }
             }
-            if (Updates.news.isNotEmpty()) Card(say("What is new", "नया क्या है", "नव की अछि")) { for (line in Updates.news) Words("•  $line", 18.sp, bold = false) }
+            if (Updates.news.isNotEmpty()) Card(say("What is new", "नया क्या है", "नव की अछि")) { for (line in Updates.news) Words("•  $line", 19.sp, bold = false) }
         }
     }
 }

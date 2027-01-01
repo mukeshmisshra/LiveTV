@@ -74,4 +74,12 @@ class ShowcaseTest {
         val odd = best.map { if (it.key == "AajTak.in") it.copy(url = "rtmp://aajtak") else it }
         assertTrue(Showcase.slides(odd, emptySet(), emptyMap()) { 0 }.none { it.channel.key == "AajTak.in" })
     }
+
+    @Test fun wellKnownChannelsComeFirstInLists() {
+        fun ch(key: String) = Channel(key, key, "http://x/$key", null, emptyList(), listOf("News"), null, null)
+        val all = listOf("Aaa.in", "ABPNews.in", "ZeeNews.in", "AajTak.in", "9XM.in", "Zzz.in").map(::ch)
+        // ABP News does not work: it stays in its place among the others, and no channel gets lost or comes twice.
+        val order = Showcase.knownFirst(all) { if (it.key == "ABPNews.in") 2 else 0 }.map { it.key }
+        assertEquals(listOf("AajTak.in", "ZeeNews.in", "9XM.in", "Aaa.in", "ABPNews.in", "Zzz.in"), order)
+    }
 }
