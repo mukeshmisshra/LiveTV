@@ -28,12 +28,13 @@ const val MAITHILI = "Maithili"
 
 /** Reads iptv-org playlists. No Android classes, so it runs in plain unit tests. */
 object M3u {
-    private val ATTR = Regex("""([\w-]+)="([^"]*)"""")
+    // Each of these looks at a letter only once or twice: a list made to hang the app would be full of what nearly fits.
+    private val ATTR = Regex("""(?<![\w-])([\w-]+)="([^"]*)"""")
     private val QUALITY = Regex("""\((\d{3,4}[pi])\)""")
-    private val NOTES = Regex("""\[([^\]]+)]""")
+    private val NOTES = Regex("""\[([^\[\]]+)]""")
     private val SPACES = Regex("\\s+")
-    private val AT_HOME = Regex("""^\w+://(localhost|(10|127)(\.\d+){3}|192\.168(\.\d+){2}|172\.(1[6-9]|2\d|3[01])(\.\d+){2})(:|/|$)""")
-    private val REPEATED = Regex("""\b(HD|SD)( (HD|SD))+$""")
+    private val REPEATED = Regex("""(?<!\b[HS]D )\b(HD|SD)( (HD|SD))+$""")
+    private const val LONGEST = 10_000 // three times the longest line of iptv-org
 
     fun parse(lines: Sequence<String>): List<Channel> {
         val byUrl = LinkedHashMap<String, Channel>()
@@ -41,13 +42,14 @@ object M3u {
         var agent: String? = null
         var referrer: String? = null
         for (raw in lines) {
+            if (raw.length > LONGEST) { info = null; continue }
             val line = raw.trim()
             when {
                 line.startsWith("#EXTINF") -> { info = line; agent = null; referrer = null }
                 line.startsWith("#EXTVLCOPT:http-user-agent=") -> agent = line.substringAfter('=')
                 line.startsWith("#EXTVLCOPT:http-referrer=") -> referrer = line.substringAfter('=')
                 line.isEmpty() || line.startsWith("#") -> Unit
-                AT_HOME.containsMatchIn(line) -> Unit // someone's own device: here it would be a stranger's router or camera
+                AtHome.written(line) -> Unit // someone's own device: here it would be a stranger's router or camera
                 info != null -> {
                     val channel = build(info, line, agent, referrer)
                     val seen = byUrl[line]
@@ -69,7 +71,7 @@ object M3u {
             id = id,
             name = CALLED[id.substringBefore('@')] ?: title.replace(QUALITY, "").replace(NOTES, "").replace(SPACES, " ").trim().replace(REPEATED, "$1").ifEmpty { url },
             url = url,
-            logo = attrs["tvg-logo"]?.takeIf { it.startsWith("http") },
+            logo = attrs["tvg-logo"]?.takeIf { it.startsWith("http") && !AtHome.written(it) },
             notes = NOTES.findAll(title).flatMap { it.groupValues[1].split(';') }.map { it.trim() }.toList(),
             categories = attrs["group-title"].orEmpty().split(';').map { if (it.isEmpty() || it == "Undefined") GENERAL else it }.distinct(),
             userAgent = agent ?: attrs["http-user-agent"],

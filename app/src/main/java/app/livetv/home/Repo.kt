@@ -14,8 +14,11 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import okhttp3.OkHttpClient
 import java.io.File
+import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.Proxy
 import java.net.URL
 
 class App : Application(), ImageLoaderFactory {
@@ -27,7 +30,14 @@ class App : Application(), ImageLoaderFactory {
         listOf(Profiles, Options, Mine)
         Repo.start(this)
     }
-    override fun newImageLoader() = ImageLoader.Builder(this).respectCacheHeaders(false).build()
+    override fun newImageLoader() = ImageLoader.Builder(this).respectCacheHeaders(false).okHttpClient {
+        // Also after a link that leads on to another one. Behind a proxy only the proxy's own address is seen here, which may well be at home.
+        OkHttpClient.Builder().addNetworkInterceptor { chain ->
+            val route = chain.connection()?.route()
+            if (route?.proxy?.type() == Proxy.Type.DIRECT && route.socketAddress.address?.let(AtHome::device) == true) throw IOException("a device at home")
+            chain.proceed(chain.request())
+        }.build()
+    }.build()
 }
 
 /** The channel lists: shown from the phone at once, then brought in step with iptv-org each time the app is opened. Nothing runs while it is closed. */
@@ -174,15 +184,17 @@ object Repo {
 
     private class NotAList : Exception()
 
-    /** Java follows a link that leads on to another one, but not from http to https, as most short links do. Only web links get through the cast. */
-    private fun connect(link: String, prepare: HttpURLConnection.() -> Unit): HttpURLConnection {
+    /** Java follows a link that leads on to another one, but not from http to https, as most short links do. Only web links get through the cast. None leads on to a device at home, unless [link] is there itself. */
+    fun connect(link: String, prepare: HttpURLConnection.() -> Unit): HttpURLConnection {
         var url = URL(link)
-        repeat(6) {
-            val http = (url.openConnection() as HttpURLConnection).apply { connectTimeout = 15000; readTimeout = 30000; prepare() }
+        val home = runCatching { AtHome.refuse(link) }.isFailure
+        repeat(10) {
+            val http = (url.openConnection() as HttpURLConnection).apply { connectTimeout = 15000; readTimeout = 30000; instanceFollowRedirects = false; prepare() }
             val next = if (http.responseCode in listOf(301, 302, 303, 307, 308)) http.getHeaderField("Location") else null
             if (next == null) return http
             http.disconnect()
             url = URL(url, next)
+            if (!home) AtHome.refuse(url.toString())
         }
         error("led on too often")
     }

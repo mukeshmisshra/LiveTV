@@ -11,6 +11,7 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -30,8 +31,10 @@ object Streams {
         val http = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
             .setUserAgent(c.userAgent ?: USER_AGENT).setConnectTimeoutMs(12000).setReadTimeoutMs(12000)
         c.referrer?.let { http.setDefaultRequestProperties(mapOf("Referer" to it)) }
+        // Every piece of a channel is asked for by a link of its own.
+        val safe = ResolvingDataSource.Factory(http) { piece -> piece.also { AtHome.refuse(it.uri.toString()) } }
         // The home screen of a television can have two videos at once: when its chip has no decoder left, Android's own one is used.
-        return ExoPlayer.Builder(context, DefaultRenderersFactory(context).setEnableDecoderFallback(true)).setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http)))
+        return ExoPlayer.Builder(context, DefaultRenderersFactory(context).setEnableDecoderFallback(true)).setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, safe)))
             .apply { if (brief) setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(1500, 1500, 500, 500).build()) }.build().apply {
             val save = Options.dataSaver
             trackSelectionParameters = trackSelectionParameters.buildUpon().setMaxVideoSize(if (save) minOf(width, SMALL * 16 / 9) else width, if (save) minOf(height, SMALL) else height).build()

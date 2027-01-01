@@ -5,8 +5,6 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
 
 /** Remembers which channels work, so working ones can be shown first and dead ones last. */
@@ -48,11 +46,13 @@ object Health {
 
     /** true: answers like a stream, false: clearly refused, null: could not tell. Slow is not dead: such channels often still play. */
     private fun probe(c: Channel): Boolean? = try {
-        val http = URL(c.url).openConnection() as HttpURLConnection
+        AtHome.refuse(c.url)
+        val http = Repo.connect(c.url) {
+            connectTimeout = 7000; readTimeout = 7000
+            setRequestProperty("User-Agent", c.userAgent ?: Streams.USER_AGENT)
+            c.referrer?.let { setRequestProperty("Referer", it) }
+        }
         try {
-            http.connectTimeout = 7000; http.readTimeout = 7000
-            http.setRequestProperty("User-Agent", c.userAgent ?: Streams.USER_AGENT)
-            c.referrer?.let { http.setRequestProperty("Referer", it) }
             if (http.responseCode !in 200..299) false
             else if (!c.url.contains(".m3u8")) true
             else {

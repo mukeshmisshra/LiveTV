@@ -99,7 +99,33 @@ class M3uTest {
     }
 
     @Test fun amongUnfamiliarCategoriesTheLargerOneComesFirst() {
-        val l = parse((listOf("Aaa", "Zzz", "Zzz").mapIndexed { i, kind -> "#EXTINF:-1 tvg-id=\"$i.in\" group-title=\"$kind\",$i\nhttps://$i" }).joinToString("\n"))
+        val l = parse((listOf("Aaa", "Zzz", "Zzz").mapIndexed { i, kind -> "#EXTINF:-1 tvg-id=\"$i.in\" group-title=\"$kind\",$i\nhttps://a$i" }).joinToString("\n"))
         assertEquals(listOf("Zzz", "Aaa"), Categories.of(l))
+    }
+
+    /** Home devices can be written in many ways, and a logo is asked for just like a channel. */
+    @Test fun leavesOutDisguisedHomeAddressesAndLogos() {
+        fun read(url: String, logo: String = "") = M3u.parse(sequenceOf("#EXTINF:-1 tvg-logo=\"$logo\",A", url)).singleOrNull()
+        for (host in listOf("user@192.168.1.1", "user:pass@10.0.0.1:80", "[::1]", "[fe80::1]", "[fd00::1]:8080", "[::ffff:192.168.1.1]", "0.0.0.0", "169.254.1.1", "3232235777", "0x7f.1", "0300.0250.1.1", "127.1", "LOCALHOST", "localhost.")) {
+            assertEquals(host, null, read("http://$host/a"))
+            assertEquals(host, null, read("https://a.b/c", logo = "http://$host/a.png")!!.logo)
+        }
+        for (host in listOf("103.255.250.188:5002", "[2606:4700::1111]", "4tv.in", "user@a.b")) {
+            assertTrue(host, read("http://$host/a") != null)
+            assertEquals("https://$host/a.png", read("https://a.b/c", logo = "https://$host/a.png")!!.logo)
+        }
+    }
+
+    /** A list someone made to hang the app: as long as one may be, full of what is slow to look through. */
+    @Test(timeout = 15_000) fun readsHostileListsQuickly() {
+        for (piece in listOf("a", "[", "HD ", "a=\"", " ", "(1080")) for (length in listOf(9_000, 4_900_000)) {
+            val line = "#EXTINF:-1 " + piece.repeat(length / piece.length) + ",x" + piece.repeat(if (length > 9_000) 0 else 100)
+            M3u.parse(generateSequence { line }.take(4_900_000 / line.length + 1).flatMap { sequenceOf(it, "https://a.b/c") })
+        }
+    }
+
+    @Test fun skipsOnlyTheLineThatIsTooLong() {
+        val long = "#EXTINF:-1," + "x".repeat(20_000)
+        assertEquals(listOf("B"), M3u.parse(sequenceOf("#EXTINF:-1,A", long, "https://a.b/1", "#EXTINF:-1,B", "https://a.b/2")).map { it.name })
     }
 }
